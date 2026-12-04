@@ -14,6 +14,7 @@ const dir = process.env.DATASET_OUT;
     e.prompts[lang].map((p) => JSON.stringify({
       id: `${e.id}/${lang}`,
       source: e.source,
+      ...(e.origin ? { origin: e.origin } : {}),
       messages: [
         { role: 'system', content: systemRules(lang) },
         { role: 'user', content: withHint ? evalPrompt(e, p, lang) : p },

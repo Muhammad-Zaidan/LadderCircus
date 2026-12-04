@@ -116,7 +116,7 @@ export interface Project {
   rungs: Rung[];
   templateId?: string;
   /** Set when the program came from the AI, with the validator's warnings; cleared when the user dismisses the notice. */
-  ai?: { warnings: string[] };
+  ai?: { warnings: string[]; source?: 'ai' | 'import' };
 }
 
 export type BrandId = 'omron' | 'fx3' | 'fx5' | 'm221' | 'iec';

@@ -161,12 +161,20 @@ export function Editor({ lang, hist, brand, onBrand, onHome, onLang }: Props) {
   };
 
   const openFile = async (f: File) => {
+    const text = await f.text();
+    if (/\.xml$/i.test(f.name) || text.trimStart().startsWith('<')) {
+      const { importPlcopen } = await import('../core/import/plcopen');
+      const r = importPlcopen(text, f.name.replace(/\.xml$/i, ''));
+      if (r.project) replace({ ...r.project, ai: { warnings: r.warnings, source: 'import' } });
+      else alert(`${lang === 'id' ? 'File PLCopen tidak bisa diimpor' : 'PLCopen file could not be imported'}: ${r.errors.join(' ')}`);
+      return;
+    }
     try {
-      const p = JSON.parse(await f.text()) as Project;
+      const p = JSON.parse(text) as Project;
       if (p.version !== 1 || !Array.isArray(p.rungs) || !Array.isArray(p.tags)) throw new Error('bad');
       replace(p);
     } catch {
-      alert(lang === 'id' ? 'File tidak bisa dibuka. Pilih file .rangkai.json yang dibuat dari aplikasi ini.' : 'That file could not be opened. Choose a .rangkai.json file saved from this app.');
+      alert(lang === 'id' ? 'File tidak bisa dibuka. Pilih file .rangkai.json atau PLCopen XML (OpenPLC, Beremiz, CODESYS).' : 'That file could not be opened. Choose a .rangkai.json or a PLCopen XML file (OpenPLC, Beremiz, CODESYS).');
     }
   };
 
@@ -240,7 +248,7 @@ export function Editor({ lang, hist, brand, onBrand, onHome, onLang }: Props) {
       )}
       {project.ai && (
         <div className="notice amber ai-note" role="note" onClick={(e) => e.stopPropagation()}>
-          <strong>{aiText(lang).review}</strong>
+          <strong>{project.ai.source === 'import' ? L('importReview') : aiText(lang).review}</strong>
           {project.ai.warnings.length > 0 && <ul>{project.ai.warnings.slice(0, 6).map((w) => <li key={w}>{w}</li>)}</ul>}
           <button type="button" className="ghost sm" onClick={() => update((p) => ({ ...p, ai: undefined }))}>{L('aiDismiss')}</button>
         </div>
@@ -348,7 +356,7 @@ export function Editor({ lang, hist, brand, onBrand, onHome, onLang }: Props) {
             <p className="menu-note">{L('savedLocal')}</p>
           </div>
         </details>
-        <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) openFile(f); e.target.value = ''; }} />
+        <input ref={fileRef} type="file" accept=".json,.xml,application/json,application/xml,text/xml" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) openFile(f); e.target.value = ''; }} />
       </div>
     </header>
   );
