@@ -24,7 +24,7 @@ const CANON: Record<string, string> = {
   analog: 'analog', '4-20ma': 'analog', persen: 'percent', setpoint: 'setpoint', histeresis: 'hysteresis', interlock: 'interlock', pengunci: 'latch', 'self-holding': 'latch',
   overload: 'overload', tor: 'overload', trip: 'overload', kontaktor: 'contactor', conveyor: 'conveyor', konveyor: 'conveyor', belt: 'conveyor', sensor: 'sensor',
   limit: 'limit', jog: 'jog', jogging: 'jog', inching: 'jog', alarm: 'alarm', buzzer: 'alarm', sirine: 'alarm', ack: 'acknowledge', acknowledge: 'acknowledge',
-  tangga: 'stair', stairs: 'stair', staircase: 'stair', berjalan: 'running', running: 'running', chaser: 'running', sepi: 'clear', orang: 'person', people: 'person',
+  tangga: 'stair', tukar: 'twoway', 'two-way': 'twoway', hotel: 'twoway', stairs: 'stair', staircase: 'stair', berjalan: 'running', running: 'running', chaser: 'running', sepi: 'clear', orang: 'person', people: 'person',
   dua: 'two', two: 'two', tiga: 'three', three: 'three', lokasi: 'station', tempat: 'station', remote: 'station', batch: 'batch', kuras: 'drain', drainase: 'drain', drain: 'drain',
 };
 const STOP = new Set(['dan', 'yang', 'dengan', 'untuk', 'pakai', 'saat', 'jika', 'lalu', 'atau', 'di', 'ke', 'dari', 'ada', 'buat', 'bikin', 'tolong', 'program', 'ladder', 'plc',
@@ -35,15 +35,17 @@ export function tokens(text: string): string[] {
     .replace(/[–—]/g, '-')
     .split(/[^a-z0-9\-]+/)
     .flatMap((w) => (w.includes('-') && !CANON[w] ? w.split('-') : [w]))
-    .filter((w) => w.length > 1 && !STOP.has(w) && !/^\d+$/.test(w))
-    .map((w) => CANON[w] ?? CANON[w.replace(/(nya|kan|an)$/, '')] ?? w);
+    .filter((w) => (w.length > 1 || /^\d$/.test(w)) && !STOP.has(w))
+    // numbers stay as weak tokens ("#12") so "12 botol" prefers an example with 12 over one with 20
+    .map((w) => (/^\d+$/.test(w) ? `#${w}` : CANON[w] ?? CANON[w.replace(/(nya|kan|an)$/, '')] ?? w));
 }
 
 interface Doc { entry: DatasetEntry; tf: Map<string, number>; len: number }
 
 let index: { docs: Doc[]; df: Map<string, number>; avg: number } | null = null;
 function build() {
-  const docs = EXAMPLES.map((e) => {
+  // combined two-machine programs are for training files; as prompt examples their other half is only noise
+  const docs = EXAMPLES.filter((e) => !e.id.startsWith('syn-combo')).map((e) => {
     const words = tokens([...e.prompts.id, ...e.prompts.en, ...e.keywords, e.keywords.join(' ')].join(' '));
     const tf = new Map<string, number>();
     for (const w of words) tf.set(w, (tf.get(w) ?? 0) + 1);

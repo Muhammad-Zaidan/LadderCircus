@@ -1,4 +1,4 @@
-import { EVAL_SET, DATASET, EXAMPLES } from '.';
+import { CURATED, EVAL_SET, DATASET, EXAMPLES, SYNTHETIC } from '.';
 import { systemPrompt } from '../prompt';
 import { retrieve, tokens } from '../retrieve';
 
@@ -27,7 +27,7 @@ describe('retrieval', () => {
 
   it('never offers evaluation (holdout) programs as examples', () => {
     const hold = new Set(EVAL_SET.map((e) => e.id));
-    for (const e of DATASET) for (const p of [...e.prompts.id, ...e.prompts.en]) {
+    for (const e of [...CURATED, ...EVAL_SET, ...SYNTHETIC.filter((_, i) => i % 20 === 0)]) for (const p of [...e.prompts.id, ...e.prompts.en]) {
       for (const r of retrieve(p, 3)) expect(hold.has(r.id), `${p} -> ${r.id}`).toBe(false);
     }
     expect(EXAMPLES.length + EVAL_SET.length).toBe(DATASET.length);

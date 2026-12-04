@@ -10,7 +10,8 @@
     "test": "vitest run",
     "verify:exports": "bash tools/verify/run.sh",
     "eval:ai": "vitest run src/dev/ai-eval.test.ts",
-    "dataset:export": "DATASET_OUT=dataset vitest run src/dev/dataset-export.test.ts"
+    "dataset:verify": "SYNTH_FULL=1 vitest run src/dev/synth-verify.test.ts",
+    "dataset:export": "SYNTH_FULL=1 vitest run src/dev/synth-verify.test.ts && DATASET_OUT=dataset vitest run src/dev/dataset-export.test.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",

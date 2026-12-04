@@ -17,8 +17,9 @@ export interface Check {
 export interface DatasetEntry {
   id: string;
   /** 'template' entries come from the template library, 'handmade' ones were written for the dataset,
-   *  'imported' ones are based on open-source programs or tasks (see `origin`) */
-  source: 'template' | 'handmade' | 'imported';
+   *  'imported' ones are based on open-source programs or tasks (see `origin`),
+   *  'synthetic' ones come from the seeded generator in ./synth (each one verified by its checks) */
+  source: 'template' | 'handmade' | 'imported' | 'synthetic';
   /** where an imported entry comes from, its license, and what was changed */
   origin?: { project: string; url: string; license: string; copyright?: string; note?: string };
   /** search words in both languages, used by retrieval */

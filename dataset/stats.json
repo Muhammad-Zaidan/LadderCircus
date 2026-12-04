@@ -1,7 +1,38 @@
 {
-  "programs": 61,
-  "trainPrograms": 55,
-  "evalPrograms": 6,
-  "trainRows": 172,
-  "evalRows": 18
+  "programs": 3341,
+  "curated": {
+    "programs": 61,
+    "train": 55,
+    "eval": 6,
+    "trainRows": 172,
+    "evalRows": 18,
+    "bySource": {
+      "template": 21,
+      "handmade": 22,
+      "imported": 18
+    }
+  },
+  "synthetic": {
+    "programs": 3280,
+    "train": 3237,
+    "eval": 43,
+    "trainRows": 11915,
+    "evalRows": 167,
+    "families": {
+      "motor": 450,
+      "sequence": 300,
+      "timer": 400,
+      "counter": 200,
+      "analog": 300,
+      "alarm": 150,
+      "logic": 120,
+      "toggle": 80,
+      "twoway": 300,
+      "tank": 150,
+      "traffic": 100,
+      "duty": 30,
+      "combo": 700
+    }
+  },
+  "totalRows": 12272
 }
