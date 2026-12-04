@@ -67,9 +67,10 @@ export function ExportPanel({ lang, project, brand, onBrand }: { lang: Lang; pro
             <button key={f.name} role="tab" type="button" aria-selected={f === file} className={f === file ? 'on' : ''} onClick={() => setFileIdx(i)}>{f.name}</button>
           ))}
         </div>
-        <pre className="code" tabIndex={0} aria-label={file.name}>{file.content}</pre>
+        {file.bytes && <p className="field-h">{L('binaryNote')}</p>}
+        <pre className="code" tabIndex={0} aria-label={file.name}>{file.content.replace(/^\ufeff/, '')}</pre>
         <div className="row gap">
-          <button type="button" className="primary" onClick={() => download(file.name, file.content, file.mime)}>{L('download')} {file.name.split('.').pop()?.toUpperCase()}</button>
+          <button type="button" className="primary" onClick={() => download(file.name, file.bytes ?? file.content, file.mime)}>{L('download')} {file.name.split('.').pop()?.toUpperCase()}</button>
           <button type="button" className="ghost" onClick={copy} aria-live="polite">{copied ? L('copied') : L('copy')}</button>
           <button type="button" className="ghost" onClick={() => window.print()}>{L('printPdf')}</button>
         </div>

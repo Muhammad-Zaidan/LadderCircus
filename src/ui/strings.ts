@@ -147,6 +147,7 @@ const S = {
     en: 'This format was built from public documentation and has not been tested in the vendor software yet. Check the result before use.',
   },
   warnings: { id: 'Perlu dicek', en: 'Check these' },
+  binaryNote: { id: 'File ini biner/terkompresi; pratinjau di bawah menampilkan isinya dalam bentuk teks.', en: 'This file is binary/compressed; the preview below shows its contents as text.' },
   printPdf: { id: 'Cetak / PDF', en: 'Print / PDF' },
   safety: {
     id: 'Program ini adalah draft. Wajib direview dan diuji oleh orang yang kompeten sebelum dijalankan di mesin sungguhan.',

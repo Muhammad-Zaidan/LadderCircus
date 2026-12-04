@@ -2,7 +2,7 @@ import type { Lang, Text } from '../../i18n';
 import { resolveAddresses, type AddressMap } from '../addressing';
 import type { BrandId, Leaf, LogicNode, Operand, Project, Tag } from '../types';
 
-export interface ExportFile { name: string; mime: string; content: string }
+export interface ExportFile { name: string; mime: string; content: string; /** binary payload; when set, `content` is a human-readable preview */ bytes?: Uint8Array }
 
 export interface ExportResult {
   files: ExportFile[];

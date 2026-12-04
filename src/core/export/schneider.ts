@@ -1,119 +1,323 @@
+import { addrIndex } from '../addressing';
 import type { Leaf, LogicNode, Operand, Project } from '../types';
-import { Ctx, csvCell, rootNode, slug, type ExportResult, type ExportTarget } from './common';
+import { Ctx, csvCell, rootNode, slug, xmlEscape, type ExportResult, type ExportTarget } from './common';
+// Skeleton taken from a project saved by SoMachine Basic / Machine Expert Basic (ProjectVersion 2.0.0.0,
+// TM221CE16R). Only the placeholders {{…}} are filled in; everything else stays exactly as the software wrote it.
+import BASE from './assets/m221-base.smbp.txt?raw';
 
-function bit(c: Ctx, tagId: string): string {
-  const k = c.kind(tagId);
-  if (k === 'timer') return `${c.a(tagId)}.Q`;
-  if (k === 'counter') return `${c.a(tagId)}.D`;
-  return c.a(tagId);
+/* ---------------------------------------------------------------------------
+ * Schneider IL generator.
+ * To stay inside syntax that is proven by files saved by the real software, the generator only uses
+ * LD/LDN/LDR/LDF, AND/ANDN/ANDR/ANDF, OR/ORN/ORR/ORF, ST/S/R, BLK…END_BLK and [ … ] operations.
+ * Nested groups are written as "AND( …)" only when they start with a plain NO contact; anything else
+ * is computed into a helper bit (%M) on a rung of its own just before, which is always valid.
+ * ------------------------------------------------------------------------- */
+
+export interface M221Rung {
+  title: string;
+  comment: string;
+  lines: string[];
+  ladder?: LadderCell[];
 }
+interface LadderCell { type: string; desc: string; row: number; col: number; conn: string }
 
-function word(c: Ctx, o: Operand | undefined): string {
-  if (!o) return '0';
-  if ('value' in o) return String(o.value);
-  const k = c.kind(o.tag);
-  return k === 'timer' || k === 'counter' ? `${c.a(o.tag)}.V` : c.a(o.tag);
-}
+const isLeaf = (x: LogicNode): x is Leaf => x.kind === 'contact' || x.kind === 'compare';
+const plainNO = (x: LogicNode): boolean => x.kind === 'contact' && x.type === 'NO';
 
-/** Schneider IL with parentheses: LD / AND / OR / AND( … ). */
-export function m221Logic(c: Ctx, n: LogicNode | null): string[] {
-  if (!n) { c.warn('Rung tanpa kondisi diexport dengan %S6 sebagai pengganti "selalu ON". Periksa ulang.', 'A rung without conditions uses %S6 as an "always on" stand-in. Review it.'); return ['LD %S6']; }
-  const out: string[] = [];
-  const leafLine = (op: string, l: Leaf) => {
-    if (l.kind === 'compare') return `${op} [${word(c, l.a)} ${l.op} ${word(c, l.b)}]`;
+class M221Gen {
+  rungs: M221Rung[] = [];
+  helperNext: number;
+  helpers: { addr: string; title: string }[] = [];
+  constructor(public c: Ctx) {
+    const used = Object.values(c.addr).filter((a) => /^%M\d+$/.test(a)).map(addrIndex);
+    this.helperNext = Math.max(99, ...used) + 1;
+  }
+  private always = -1;
+  /** A helper bit that is never written: LDN of it is an always-true condition (M221 has no always-on %S bit). */
+  alwaysOn(): number { if (this.always < 0) this.always = this.helperNext++; return this.always; }
+  bit(tagId: string): string {
+    const k = this.c.kind(tagId);
+    if (k === 'timer') return `${this.c.a(tagId)}.Q`;
+    if (k === 'counter') return `${this.c.a(tagId)}.D`;
+    return this.c.a(tagId);
+  }
+  word(o: Operand | undefined): string {
+    if (!o) return '0';
+    if ('value' in o) return String(o.value);
+    const k = this.c.kind(o.tag);
+    return k === 'timer' || k === 'counter' ? `${this.c.a(o.tag)}.V` : this.c.a(o.tag);
+  }
+  leafLine(op: 'LD' | 'AND' | 'OR', l: Leaf): string {
+    if (l.kind === 'compare') return `${op} [${this.word(l.a)}${l.op}${this.word(l.b)}]`;
     const sfx = l.type === 'NC' ? 'N' : l.type === 'P' ? 'R' : l.type === 'N' ? 'F' : '';
-    return `${op}${sfx} ${bit(c, l.tag)}`;
-  };
-  const isLeaf = (x: LogicNode): x is Leaf => x.kind === 'contact' || x.kind === 'compare';
-  const gen = (x: LogicNode, op: string) => {
-    if (isLeaf(x)) { out.push(leafLine(op, x)); return; }
-    const kids = x.kind === 'series' ? x.items : x.branches;
-    const join = x.kind === 'series' ? 'AND' : 'OR';
-    kids.forEach((k, i) => {
-      if (i === 0) gen(k, op);
-      else if (isLeaf(k)) out.push(leafLine(join, k));
-      else group(join, k);
-    });
-  };
-  const group = (op: string, x: LogicNode) => {
-    // first operand inside the parenthesis is loaded implicitly: "AND( %I0.1"
-    const start = out.length;
-    gen(x, `${op}(`);
-    const first = out[start];
-    const m = first.match(/^(AND|OR)\(([NRF]?) (.*)$/);
-    if (m && m[2]) {
-      out[start] = `${m[1]}(`;
-      out.splice(start + 1, 0, `LD${m[2]} ${m[3]}`);
-      c.warn('Ada grup paralel/seri yang diawali kontak NC atau tepi. Cek penulisan "AND(" di Machine Expert Basic.', 'A parallel/series group starts with an NC or edge contact. Check the "AND(" lines in Machine Expert Basic.');
-    } else if (first.startsWith(`${op}( [`)) {
-      out[start] = `${op}(`;
-      out.splice(start + 1, 0, `LD ${first.slice(op.length + 2)}`);
+    return `${op}${sfx} ${this.bit(l.tag)}`;
+  }
+  helper(n: LogicNode, title: string): string {
+    const addr = `%M${this.helperNext++}`;
+    this.helpers.push({ addr, title });
+    const lines = this.logic(n);
+    this.rungs.push({ title: `${title} (aux)`, comment: this.c.L('Bit bantu hasil dari Rangkai.', 'Helper bit generated by Rangkai.'), lines: [...lines, `ST ${addr}`] });
+    return addr;
+  }
+  /** Reorder so a group starts with a plain NO contact when possible (AND/OR are commutative). */
+  startNO(n: LogicNode): LogicNode | null {
+    if (plainNO(n)) return n;
+    if (n.kind === 'series' || n.kind === 'parallel') {
+      const kids = n.kind === 'series' ? n.items : n.branches;
+      for (let i = 0; i < kids.length; i++) {
+        const k = this.startNO(kids[i]);
+        if (k) {
+          const rest = kids.filter((_, j) => j !== i);
+          const ordered = [k, ...rest];
+          return n.kind === 'series' ? { ...n, items: ordered } : { ...n, branches: ordered };
+        }
+      }
     }
-    out.push(')');
-  };
-  gen(n, 'LD');
+    return null;
+  }
+  group(op: 'AND' | 'OR', n: LogicNode, title: string, out: string[]) {
+    const r = this.startNO(n);
+    if (!r) { out.push(`${op} ${this.helper(n, title)}`); return; }
+    const inner = this.logic(r, title);
+    // first line is "LD %I0.1" → "AND( %I0.1"
+    out.push(`${op}( ${inner[0].replace(/^LD /, '')}`, ...inner.slice(1), ')');
+  }
+  logic(n: LogicNode, title = ''): string[] {
+    const out: string[] = [];
+    if (isLeaf(n)) { out.push(this.leafLine('LD', n)); return out; }
+    const kids = n.kind === 'series' ? n.items : n.branches;
+    const join = n.kind === 'series' ? 'AND' : 'OR';
+    kids.forEach((k, i) => {
+      if (i === 0) out.push(...this.logic(k, title));
+      else if (isLeaf(k)) out.push(this.leafLine(join, k));
+      else this.group(join, k, title, out);
+    });
+    return out;
+  }
+}
+
+/** Ladder grid for simple rungs (series of contacts, optionally one 2-branch parallel at the rail, one coil). */
+function ladderFor(g: M221Gen, r: Project['rungs'][number]): LadderCell[] | undefined {
+  if (r.outputs.length !== 1 || r.outputs[0].kind !== 'coil') return undefined;
+  const items = r.logic.items;
+  if (!items.length) return undefined;
+  const type = (l: LogicNode) => (l.kind !== 'contact' ? null : l.type === 'NO' ? 'NormalContact' : l.type === 'NC' ? 'NegatedContact' : l.type === 'P' ? 'RisingEdge' : null);
+  const cells: LadderCell[] = [];
+  let col = 0;
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    if (it.kind === 'parallel') {
+      if (i !== 0 || it.branches.length !== 2) return undefined;
+      const rows = it.branches.map((b) => (b.kind === 'series' ? b.items : [b]));
+      if (rows.some((row) => row.some((x) => !type(x)))) return undefined;
+      const w = Math.max(...rows.map((x) => x.length));
+      rows.forEach((row, ri) => {
+        for (let cI = 0; cI < w; cI++) {
+          const el = row[cI];
+          const last = cI === w - 1;
+          const conn = ri === 0 ? (last ? 'Down, Left, Right' : 'Left, Right') : last ? 'Up, Left' : 'Left, Right';
+          cells.push(el && el.kind === 'contact'
+            ? { type: type(el)!, desc: g.bit(el.tag), row: ri, col: cI, conn }
+            : { type: 'Line', desc: '', row: ri, col: cI, conn });
+        }
+      });
+      col = w;
+    } else {
+      const t = type(it);
+      if (!t || it.kind !== 'contact') return undefined;
+      cells.push({ type: t, desc: g.bit(it.tag), row: 0, col: col++, conn: 'Left, Right' });
+    }
+  }
+  if (col > 10) return undefined;
+  for (; col < 10; col++) cells.push({ type: 'Line', desc: '', row: 0, col, conn: 'Left, Right' });
+  const o = r.outputs[0];
+  cells.push({ type: o.mode === 'out' ? 'Coil' : o.mode === 'set' ? 'SetCoil' : 'ResetCoil', desc: g.c.a(o.tag), row: 0, col: 10, conn: 'Left' });
+  return cells;
+}
+
+export interface M221Program { rungs: M221Rung[]; timers: { addr: string; preset: number; base: 'OneSecond' }[]; counterInit: string[] }
+
+export function m221Program(p: Project, c: Ctx): M221Program {
+  const g = new M221Gen(c);
+  const timers: M221Program['timers'] = [];
+  const counterInit: string[] = [];
+  p.rungs.forEach((r, ri) => {
+    const title = r.title || `Rung ${ri + 1}`;
+    const root = rootNode(r.logic);
+    const blocks = r.outputs.filter((o) => o.kind === 'timer' || o.kind === 'counter');
+    const simple = r.outputs.filter((o) => o.kind === 'coil' || o.kind === 'math');
+    let logic: string[];
+    if (!root) logic = [`LDN %M${g.alwaysOn()}`];
+    else logic = g.logic(root, title);
+    if (!root) c.warn('Rung tanpa kondisi diexport dengan kontak selalu-ON.', 'A rung without conditions was exported with an always-on contact.');
+    // Blocks need one plain condition line; compute complex logic into a helper bit first.
+    let blockCond = logic;
+    if (blocks.length && logic.length > 1) {
+      const addr = `%M${g.helperNext++}`;
+      g.rungs.push({ title: `${title} (aux)`, comment: c.L('Kondisi untuk timer/counter.', 'Condition for timer/counter.'), lines: [...logic, `ST ${addr}`] });
+      blockCond = [`LD ${addr}`];
+    }
+    if (simple.length || !r.outputs.length) {
+      const lines = [...logic];
+      for (const o of simple) {
+        if (o.kind === 'coil') lines.push(`${o.mode === 'out' ? 'ST' : o.mode === 'set' ? 'S' : 'R'} ${c.a(o.tag)}`);
+        else if (o.kind === 'math') {
+          const d = c.a(o.out), a = g.word(o.a), b = g.word(o.b);
+          const expr = { MOV: a, ADD: `${a}+${b}`, SUB: `${a}-${b}`, MUL: `${a}*${b}`, DIV: `${a}/${b}`, INC: `${d}+1`, DEC: `${d}-1` }[o.op];
+          lines.push(`[${d}:=${expr}]`);
+        }
+      }
+      if (!r.outputs.length) return;
+      const rung: M221Rung = { title, comment: r.comment ?? '', lines };
+      const lad = ladderFor(g, r);
+      if (lad && lines.length === logic.length + 1) rung.ladder = lad;
+      g.rungs.push(rung);
+    }
+    for (const o of blocks) {
+      const a = c.a(o.tag);
+      if (o.kind === 'timer') {
+        if (o.type !== 'TON') c.warn(`Timer ${a} bertipe ${o.type}: ubah Type di konfigurasi %TM setelah file dibuka.`, `Timer ${a} is ${o.type}: change its Type in the %TM configuration after opening.`);
+        let secs = o.presetMs / 1000;
+        if (!Number.isInteger(secs)) {
+          secs = Math.max(1, Math.round(secs));
+          c.warn(`Preset ${a} dibulatkan ke ${secs} s (basis waktu 1 s). Ubah basis ke 100 ms/10 ms di konfigurasi %TM jika butuh presisi.`, `${a} preset rounded to ${secs} s (1 s time base). Switch the base to 100 ms/10 ms in the %TM configuration if you need precision.`);
+        }
+        timers.push({ addr: a, preset: secs, base: 'OneSecond' });
+        g.rungs.push({ title, comment: r.comment ?? '', lines: [`BLK ${a}`, ...blockCond, 'IN', 'END_BLK'] });
+      } else if (o.kind === 'counter') {
+        const lines = [`BLK ${a}`];
+        if (o.reset) lines.push(`LD ${g.bit(o.reset)}`, 'R');
+        lines.push(...blockCond, o.type === 'CTU' ? 'CU' : 'CD', 'END_BLK');
+        g.rungs.push({ title, comment: r.comment ?? '', lines });
+        counterInit.push(`[${a}.P:=${o.preset}]`);
+      }
+    }
+  });
+  if (counterInit.length) {
+    g.rungs.unshift({ title: 'Init counter', comment: c.L('Mengisi preset counter pada scan pertama (%S13).', 'Loads counter presets on the first scan (%S13).'), lines: ['LD %S13', ...counterInit] });
+  }
+  return { rungs: g.rungs, timers, counterInit };
+}
+
+/** Machine Expert Basic symbols: letters, digits, underscore, starting with a letter, max 32 chars. */
+function msym(name: string, used: Set<string>): string {
+  let s = name.toUpperCase().normalize('NFKD').replace(/[^A-Z0-9_]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 30) || 'TAG';
+  if (!/^[A-Z]/.test(s)) s = 'T_' + s;
+  let out = s, k = 2;
+  while (used.has(out)) out = `${s.slice(0, 28)}_${k++}`;
+  used.add(out);
   return out;
 }
 
-export function m221IL(p: Project, c: Ctx): { il: string[]; config: string[] } {
-  const il: string[] = [];
-  const config: string[] = [];
-  for (const r of p.rungs) {
-    const logic = m221Logic(c, rootNode(r.logic));
-    const simple = r.outputs.filter((o) => o.kind === 'coil' || o.kind === 'math');
-    if (simple.length || r.outputs.length === 0) {
-      il.push(...logic);
-      for (const o of simple) {
-        if (o.kind === 'coil') il.push(`${o.mode === 'out' ? 'ST' : o.mode === 'set' ? 'S' : 'R'} ${c.a(o.tag)}`);
-        else if (o.kind === 'math') {
-          const d = c.a(o.out), a = word(c, o.a), b = word(c, o.b);
-          const expr = { MOV: a, ADD: `${a} + ${b}`, SUB: `${a} - ${b}`, MUL: `${a} * ${b}`, DIV: `${a} / ${b}`, INC: '', DEC: '' }[o.op];
-          il.push(o.op === 'INC' ? `[INC ${d}]` : o.op === 'DEC' ? `[DEC ${d}]` : `[${d} := ${expr}]`);
-        }
-      }
-      il.push('');
-    }
-    for (const o of r.outputs) {
-      if (o.kind === 'timer') {
-        const a = c.a(o.tag);
-        il.push(`BLK ${a}`, ...logic, 'IN', 'END_BLK', '');
-        const base = o.presetMs % 1000 === 0 ? 1000 : o.presetMs % 100 === 0 ? 100 : 10;
-        config.push(`${a}: Type=${o.type}, Time base=${base === 1000 ? '1 s' : base + ' ms'}, Preset=${Math.round(o.presetMs / base)}`);
-      }
-      if (o.kind === 'counter') {
-        const a = c.a(o.tag);
-        il.push(`BLK ${a}`);
-        if (o.reset) il.push(`LD ${bit(c, o.reset)}`, 'R');
-        il.push(...logic, o.type === 'CTU' ? 'CU' : 'CD', 'END_BLK', '');
-        config.push(`${a}: Preset=${o.preset}`);
-      }
-    }
-  }
-  return { il, config };
+const ilPad = (l: string) => {
+  const m = l.match(/^(\S+)\s+(.*)$/);
+  return m && !l.startsWith('[') ? `${m[1].padEnd(6)}${m[2]}` : l;
+};
+
+export function buildSmbp(p: Project, c: Ctx): { xml: string; prog: M221Program } {
+  const prog = m221Program(p, c);
+  const rungXml = prog.rungs.map((r) => {
+    const lad = r.ladder
+      ? `<LadderElements>\n${r.ladder.map((e) => `              <LadderEntity>
+                <ElementType>${e.type}</ElementType>
+                ${e.desc ? `<Descriptor>${xmlEscape(e.desc)}</Descriptor>\n                <Comment />` : '<Descriptor />'}
+                <Row>${e.row}</Row>
+                <Column>${e.col}</Column>
+                <ChosenConnection>${e.conn}</ChosenConnection>
+              </LadderEntity>`).join('\n')}\n            </LadderElements>`
+      : '<LadderElements />';
+    const il = r.lines.map((l) => `              <InstructionLineEntity>
+                <InstructionLine>${xmlEscape(ilPad(l))}</InstructionLine>
+                <Comment />
+              </InstructionLineEntity>`).join('\n');
+    const tag = (name: string, v: string) => (v ? `<${name}>${xmlEscape(v)}</${name}>` : `<${name} />`);
+    return `
+          <RungEntity>
+            ${lad}
+            <InstructionLines>
+${il}
+            </InstructionLines>
+            ${tag('Name', r.title.slice(0, 64))}
+            ${tag('MainComment', r.comment)}
+            <Label />
+            <IsLadderSelected>${r.ladder ? 'true' : 'false'}</IsLadderSelected>
+          </RungEntity>`;
+  }).join('') + '\n        ';
+
+  const timers = prog.timers.length
+    ? `<Timers>\n${prog.timers.map((t) => `      <TimerTM>
+        <Address>${t.addr}</Address>
+        <Index>${addrIndex(t.addr)}</Index>
+        <Preset>${t.preset}</Preset>
+        <Base>${t.base}</Base>
+      </TimerTM>`).join('\n')}\n    </Timers>`
+    : '<Timers />';
+
+  const used = new Set<string>();
+  const symOf = new Map<string, { sym: string; comment: string }>();
+  for (const t of p.tags) symOf.set(c.a(t.id), { sym: msym(t.name, used), comment: t.comment ?? '' });
+  const symXml = (addr: string) => {
+    const s = symOf.get(addr);
+    if (!s) return '';
+    return `\n            <Symbol>${xmlEscape(s.sym)}</Symbol>${s.comment ? `\n            <Comment>${xmlEscape(s.comment)}</Comment>` : ''}`;
+  };
+  const memBits = p.tags.filter((t) => t.kind === 'memory');
+  const memXml = memBits.length
+    ? `<MemoryBits>\n${memBits.map((t) => { const a = c.a(t.id); const s = symOf.get(a)!; return `      <MemoryBit>
+        <Address>${a}</Address>
+        <Index>${addrIndex(a)}</Index>
+        <Symbol>${xmlEscape(s.sym)}</Symbol>${s.comment ? `\n        <Comment>${xmlEscape(s.comment)}</Comment>` : ''}
+      </MemoryBit>`; }).join('\n')}\n    </MemoryBits>`
+    : '<MemoryBits />';
+  const words = p.tags.filter((t) => t.kind === 'word');
+  const wordXml = words.length
+    ? `<MemoryWords>\n${words.map((t) => { const a = c.a(t.id); const s = symOf.get(a)!; return `      <MemoryWord>
+        <Address>${a}</Address>
+        <Index>${addrIndex(a)}</Index>
+        <Symbol>${xmlEscape(s.sym)}</Symbol>${s.comment ? `\n        <Comment>${xmlEscape(s.comment)}</Comment>` : ''}
+      </MemoryWord>`; }).join('\n')}\n    </MemoryWords>`
+    : '<MemoryWords />';
+
+  const ins = p.tags.filter((t) => t.kind === 'input').map((t) => c.a(t.id));
+  const outs = p.tags.filter((t) => t.kind === 'output').map((t) => c.a(t.id));
+  const tooMany = ins.some((a) => !/^%I0\.[0-8]$/.test(a)) || outs.some((a) => !/^%Q0\.[0-6]$/.test(a));
+  if (tooMany) c.warn('Program memakai I/O lebih banyak dari TM221CE16R (9 input, 7 output). Setelah dibuka, ganti controller ke TM221CE24R/CE40R (klik kanan controller → Replace).', 'The program uses more I/O than a TM221CE16R (9 inputs, 7 outputs). After opening, replace the controller with a TM221CE24R/CE40R (right-click the controller → Replace).');
+
+  const name = p.name.replace(/[\\/:*?"<>|]/g, '').trim() || 'Rangkai';
+  const xml = '\ufeff' + BASE
+    .replace(/\{\{NAME\}\}/g, xmlEscape(name))
+    .replace('{{FULLNAME}}', xmlEscape(`C:\\Rangkai\\${slug(name)}.smbp`))
+    .replace('{{RUNGS}}', rungXml)
+    .replace('{{TIMERS}}', timers)
+    .replace('{{MEMORYBITS}}', memXml)
+    .replace('{{MEMORYWORDS}}', wordXml)
+    .replace(/\{\{SYM:(%[IQ]0\.\d+)\}\}/g, (_, a: string) => symXml(a));
+  return { xml, prog };
 }
 
 export const m221Target: ExportTarget = {
-  id: 'm221-il',
+  id: 'm221',
   brand: 'm221',
   software: 'Machine Expert Basic / SoMachine Basic',
-  format: { id: 'Instruction List + konfigurasi timer/counter', en: 'Instruction List + timer/counter configuration' },
+  format: { id: 'File proyek .smbp (langsung dibuka)', en: 'Project file .smbp (opens directly)' },
   verified: false,
   howTo: [
-    { id: 'Buat proyek di Machine Expert Basic, lalu pilih controller TM221 yang sesuai.', en: 'Create a project in Machine Expert Basic and choose your TM221 controller.' },
-    { id: 'Di tab Programming, ubah rung ke mode IL (klik kanan rung → IL). Satu blok teks (dipisah baris kosong) sama dengan satu rung.', en: 'In Programming, switch a rung to IL (right-click the rung → IL). Each text block (separated by a blank line) is one rung.' },
-    { id: 'Atur preset setiap %TM/%C sesuai file konfigurasi (Tools → Timers/Counters).', en: 'Set each %TM/%C preset from the configuration file (Tools → Timers/Counters).' },
-    { id: 'Isi simbol dari file -symbols.csv (Tools → Symbol list).', en: 'Fill in symbols from the -symbols.csv file (Tools → Symbol list).' },
+    { id: 'Buka Machine Expert Basic → Open → pilih file .smbp ini. Controller default TM221CE16R.', en: 'Open Machine Expert Basic → Open → pick this .smbp file. Default controller is TM221CE16R.' },
+    { id: 'Jika controller-mu berbeda: tab Configuration → klik kanan controller → Replace.', en: 'If your controller differs: Configuration tab → right-click the controller → Replace.' },
+    { id: 'Tab Programming: rung sederhana langsung tampil sebagai ladder; rung lain tampil sebagai IL. Klik tombol LD/IL di rung untuk menampilkannya sebagai ladder.', en: 'Programming tab: simple rungs open as ladder; others open as IL. Use the rung LD/IL toggle to view them as ladder.' },
+    { id: 'Periksa preset %TM di Tools → Timers, lalu Compile (Build).', en: 'Check the %TM presets in Tools → Timers, then Compile (Build).' },
   ],
   run(p, lang): ExportResult {
     const c = new Ctx(p, 'm221', lang);
-    const { il, config } = m221IL(p, c);
+    const { xml, prog } = buildSmbp(p, c);
+    const il = prog.rungs.map((r) => [`(* ${r.title} *)`, ...r.lines.map(ilPad)].join('\r\n')).join('\r\n\r\n');
     const sym = ['Address,Symbol,Comment']
       .concat(p.tags.map((t) => [c.a(t.id), t.name, t.comment ?? ''].map(csvCell).join(',')))
       .join('\r\n');
     return {
       files: [
-        { name: `${slug(p.name)}-m221.il.txt`, mime: 'text/plain', content: il.join('\r\n') },
-        { name: `${slug(p.name)}-m221-config.txt`, mime: 'text/plain', content: config.join('\r\n') || '-' },
+        { name: `${slug(p.name)}.smbp`, mime: 'application/xml', content: xml },
+        { name: `${slug(p.name)}-m221.il.txt`, mime: 'text/plain', content: il },
         { name: `${slug(p.name)}-m221-symbols.csv`, mime: 'text/csv', content: sym },
       ],
       warnings: c.warnings,

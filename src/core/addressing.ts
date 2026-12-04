@@ -24,8 +24,8 @@ function autoAddress(brand: BrandId, kind: TagKind, i: number, tag: Tag): string
         case 'input': return `${Math.floor(i / 12)}.${pad(i % 12, 2)}`;
         case 'output': return `${100 + Math.floor(i / 8)}.${pad(i % 8, 2)}`;
         case 'memory': return `W${Math.floor(i / 16)}.${pad(i % 16, 2)}`;
-        case 'timer': return `T${pad(i, 4)}`;
-        case 'counter': return `C${pad(i, 4)}`;
+        case 'timer': return `T${pad(i, 3)}`;
+        case 'counter': return `C${pad(i, 3)}`;
         case 'word': return `D${i}`;
       }
       break;

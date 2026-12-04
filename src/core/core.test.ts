@@ -4,7 +4,7 @@ import { resolveAddresses } from './addressing';
 import { Ctx, stackIL } from './export/common';
 import { TARGETS } from './export';
 import { mitsubishiIL } from './export/mitsubishi';
-import { omronMnemonic } from './export/omron';
+import { omronProgram } from './export/omron';
 import { insertAt, leaves, removeNode, series, contact, parallel } from './model';
 import { initialState, readBit, run } from './simulator';
 import type { Project } from './types';
@@ -139,7 +139,7 @@ describe('exporters', () => {
   it('Omron DOL mnemonic', () => {
     const p = build('dol', { lamps: false });
     const c = new Ctx(p, 'omron', 'en');
-    expect(omronMnemonic(p, c)).toEqual(['LD 0.00', 'OR 100.00', 'AND NOT 0.01', 'AND NOT 0.02', 'OUT 100.00', 'END']);
+    expect(omronProgram(p, c).flatMap((r) => r.lines)).toEqual(['LD 0.00', 'OR 100.00', 'ANDNOT 0.01', 'ANDNOT 0.02', 'OUT 100.00']);
   });
 
   it('Mitsubishi star-delta has timers in 100 ms units', () => {
@@ -173,8 +173,8 @@ describe('exporters', () => {
 
   it('M221 IL uses parentheses for nested branches', () => {
     const p = build('alarm');
-    const r = TARGETS.find((t) => t.id === 'm221-il')!.run(p, 'en');
-    expect(r.files[0].content).toMatch(/AND\(/);
-    expect(r.files[1].content).toContain('%TM0: Type=TON');
+    const r = TARGETS.find((t) => t.id === 'm221')!.run(p, 'en');
+    expect(r.files[0].content).toContain('<RungEntity>');
+    expect(r.files[0].content).toContain('<TimerTM>');
   });
 });

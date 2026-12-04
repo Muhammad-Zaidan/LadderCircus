@@ -1,5 +1,5 @@
 import type { BrandId, Leaf, Operand, Project } from '../types';
-import { Ctx, csvCell, rootNode, slug, stackIL, type ExportResult, type ExportTarget } from './common';
+import { Ctx, rootNode, slug, stackIL, type ExportResult, type ExportTarget } from './common';
 
 function operand(c: Ctx, o: Operand | undefined): string {
   if (!o) return 'K0';
@@ -64,52 +64,81 @@ export function mitsubishiIL(p: Project, c: Ctx, brand: BrandId): string[][] {
   return rows;
 }
 
+/** Rough step size per instruction (GX recomputes steps on Convert; ours only keep the column plausible). */
+function steps(row: string[]): number {
+  const [ins, a] = row;
+  if (ins === 'OUT' && (a?.startsWith('T') || a?.startsWith('C'))) return 3;
+  if (/^(LD|AND|OR)(=|<>|>=|<=|>|<)$/.test(ins)) return 5;
+  if (ins === 'MOV') return 5;
+  if (/^(ADD|SUB|MUL|DIV)$/.test(ins)) return 7;
+  if (ins === 'INC' || ins === 'DEC') return 3;
+  if ((ins === 'SET' || ins === 'RST' || ins === 'OUT') && a?.startsWith('M') && parseInt(a.slice(1), 10) >= 1536) return 2;
+  return 1;
+}
+
+/** UTF-16LE with BOM, as GX Works writes and reads its CSV files. */
+export function utf16le(text: string): Uint8Array {
+  const out = new Uint8Array(2 + text.length * 2);
+  out[0] = 0xff; out[1] = 0xfe;
+  for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); out[2 + i * 2] = c & 0xff; out[3 + i * 2] = c >> 8; }
+  return out;
+}
+
+const q = (s: string) => `"${s.replace(/"/g, '""')}"`;
+
+/** Program CSV in the "Read from CSV file"/"Import file" layout used by GX Works2 and GX Works3. */
+export function gxProgramCsv(name: string, brand: 'fx3' | 'fx5', rows: string[][]): string {
+  const out: string[][] = [
+    [name],
+    ['PLC Information:', brand === 'fx3' ? 'FXCPU FX3U/FX3UC' : 'FX5CPU FX5U'],
+    ['Step No.', 'Line Statement', 'Instruction', 'I/O(Device)', 'Blank', 'PI Statement', 'Note'],
+  ];
+  let step = 0;
+  for (const r of rows) {
+    const [ins, ...devs] = r;
+    out.push([String(step), '', ins, devs[0] ?? '', '', '', '']);
+    for (const d of devs.slice(1)) out.push(['', '', '', d, '', '', '']);
+    step += steps(r);
+  }
+  return out.map((cols) => cols.map(q).join('\t')).join('\r\n') + '\r\n';
+}
+
 function makeTarget(brand: 'fx3' | 'fx5'): ExportTarget {
   const sw = brand === 'fx3' ? 'GX Works2' : 'GX Works3';
   return {
     id: brand === 'fx3' ? 'gx2' : 'gx3',
     brand,
     software: sw,
-    format: { id: 'Instruction list + CSV + daftar device', en: 'Instruction list + CSV + device comments' },
+    format: { id: 'CSV program resmi GX Works + komentar device', en: 'Official GX Works program CSV + device comments' },
     verified: false,
     howTo: brand === 'fx3'
       ? [
-          { id: 'Buat Simple Project di GX Works2, pilih seri FX3U/FX3G, bahasa Ladder.', en: 'Create a Simple Project in GX Works2, FX3U/FX3G series, Ladder language.' },
-          { id: 'Cara A: di editor ladder, buka menu Edit → Read from CSV File, lalu pilih file -gxw2.csv.', en: 'Option A: in the ladder editor use Edit → Read from CSV File and pick the -gxw2.csv file.' },
-          { id: 'Cara B: ketik instruksi dari file .txt langsung di ladder (ketik "LD X0" lalu Enter, dan seterusnya).', en: 'Option B: type each instruction from the .txt straight into the ladder (type "LD X0", Enter, and so on).' },
-          { id: 'Import komentar device dari file -comments.csv (Device Comment → Read from CSV).', en: 'Import device comments from the -comments.csv file (Device Comment → Read from CSV).' },
-          { id: 'Convert (F4), lalu periksa errornya.', en: 'Convert (F4) and check for errors.' },
+          { id: 'Buat proyek baru di GX Works2 (Simple Project), seri FXCPU, tipe FX3U/FX3UC, bahasa Ladder.', en: 'Create a new GX Works2 project (Simple Project), FXCPU series, FX3U/FX3UC, Ladder language.' },
+          { id: 'Buka program MAIN, lalu pilih Edit → Read from CSV File dan pilih file -gxw2.csv.', en: 'Open program MAIN, choose Edit → Read from CSV File and pick the -gxw2.csv file.' },
+          { id: 'Tekan Convert (F4). Ladder terbentuk dari daftar instruksi.', en: 'Press Convert (F4). The ladder is rebuilt from the instruction list.' },
+          { id: 'Opsional: komentar device ada di file -comments.csv (salin ke Device Comment).', en: 'Optional: device comments are in the -comments.csv file (copy into Device Comment).' },
+          { id: 'GX Works2 tidak bisa dibuat file proyeknya dari luar software. Impor CSV ini adalah jalur resmi Mitsubishi.', en: 'GX Works2 project files cannot be created outside the software; this CSV import is the official Mitsubishi route.' },
         ]
       : [
-          { id: 'Buat proyek baru di GX Works3, seri FX5CPU, bahasa Ladder.', en: 'Create a new GX Works3 project, FX5CPU series, Ladder language.' },
-          { id: 'Buka program MAIN. Ketik instruksi dari file .txt langsung di ladder (ketik "LD X0" lalu Enter, dan seterusnya), atau coba Project → Open Other File → CSV.', en: 'Open program MAIN. Type each instruction from the .txt into the ladder ("LD X0", Enter, …), or try Project → Open Other File → CSV.' },
-          { id: 'Import komentar device dari file -comments.csv (Device Comment → Import).', en: 'Import device comments from the -comments.csv file (Device Comment → Import).' },
-          { id: 'Convert (F4), lalu periksa errornya.', en: 'Convert (F4) and check for errors.' },
+          { id: 'Buat proyek baru di GX Works3, seri FX5CPU, tipe FX5U, bahasa Ladder.', en: 'Create a new GX Works3 project, FX5CPU series, FX5U, Ladder language.' },
+          { id: 'Buka program MAIN, taruh kursor di dalam program (jangan di baris END), lalu pilih Edit → Import File dan pilih file -gxw3.csv.', en: 'Open program MAIN, put the cursor inside the program (not on END), then Edit → Import File and pick the -gxw3.csv file.' },
+          { id: 'Tekan Convert All (Shift+Alt+F4).', en: 'Press Convert All (Shift+Alt+F4).' },
+          { id: 'Komentar device: buka Device Comment → Import, pilih -comments.csv. Jika muncul error "comment title", ganti teks baris ke-2 kolom ke-2 dengan judul komentar di proyekmu.', en: 'Device comments: open Device Comment → Import and pick -comments.csv. If it reports a missing comment title, change row 2, column 2 to your project\'s comment title.' },
         ],
     run(p, lang): ExportResult {
       const c = new Ctx(p, brand, lang);
       const rows = mitsubishiIL(p, c, brand);
       const txt = rows.map((r) => r.join(' ')).join('\r\n');
-      // GX Works "Read from CSV File" layout: program name, PLC info, header, then rows.
-      const csv = [
-        `"MAIN"`,
-        `"PLC Information:","${brand === 'fx3' ? 'FX3U/FX3UC' : 'FX5U'}"`,
-        `"Step No.","Line Statement","Instruction","I/O(Device)","Blank","PI Statement","Note"`,
-        ...rows.flatMap((r, i) => {
-          const [ins, ...devs] = r;
-          const first = [String(i), '', ins, devs[0] ?? '', '', '', ''];
-          const more = devs.slice(1).map((d) => ['', '', '', d, '', '', '']);
-          return [first, ...more].map((cols) => cols.map((x) => `"${x}"`).join(','));
-        }),
-      ].join('\r\n');
-      const comments = ['Device,Comment']
-        .concat(p.tags.map((t) => [c.a(t.id), `${t.name}${t.comment ? ' - ' + t.comment : ''}`].map(csvCell).join(',')))
-        .join('\r\n');
+      const csv = gxProgramCsv('MAIN', brand, rows);
+      // Device comments: same encoding; GX Works3 expects LF and a comment title that exists in the project.
+      const comments = [['MAIN'], ['Device Name', 'English'], ...p.tags.map((t) => [c.a(t.id), `${t.name}${t.comment ? ' - ' + t.comment : ''}`.slice(0, 32)])]
+        .map((cols) => cols.map(q).join('\t')).join('\n') + '\n';
+      const base = `${slug(p.name)}-${brand === 'fx3' ? 'gxw2' : 'gxw3'}`;
       return {
         files: [
+          { name: `${base}.csv`, mime: 'text/csv', content: csv, bytes: utf16le(csv) },
           { name: `${slug(p.name)}-${brand}.txt`, mime: 'text/plain', content: txt },
-          { name: `${slug(p.name)}-${brand === 'fx3' ? 'gxw2' : 'gxw3'}.csv`, mime: 'text/csv', content: csv },
-          { name: `${slug(p.name)}-${brand}-comments.csv`, mime: 'text/csv', content: comments },
+          { name: `${slug(p.name)}-${brand}-comments.csv`, mime: 'text/csv', content: comments, bytes: utf16le(comments) },
         ],
         warnings: c.warnings,
       };

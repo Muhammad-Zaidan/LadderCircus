@@ -1,5 +1,6 @@
 import type { Leaf, LogicNode, Operand, Project } from '../types';
 import { Ctx, rootNode, slug, xmlEscape, type ExportResult, type ExportTarget } from './common';
+import { plcopenLD } from './plcopen-ld';
 
 /* ---------------- Structured Text (IEC 61131-3) ---------------- */
 
@@ -118,18 +119,21 @@ export const plcopenTarget: ExportTarget = {
   id: 'plcopen',
   brand: 'iec',
   software: 'Machine Expert / SoMachine (M241/M251/M262), CODESYS',
-  format: { id: 'PLCopen XML', en: 'PLCopen XML' },
+  format: { id: 'PLCopen XML (Ladder)', en: 'PLCopen XML (Ladder)' },
   verified: false,
   howTo: [
     { id: 'Di Machine Expert/SoMachine: Project → Import PLCopenXML…, lalu pilih file .xml.', en: 'In Machine Expert/SoMachine: Project → Import PLCopenXML… and pick the .xml file.' },
     { id: 'Centang POU "Main" lalu OK. POU masuk ke Application.', en: 'Tick the "Main" POU and press OK. It is added to the Application.' },
     { id: 'Tambahkan Main ke MAST task, lalu petakan variabel ke I/O di konfigurasi I/O.', en: 'Add Main to the MAST task and map the variables to I/O in the I/O configuration.' },
-    { id: 'Versi ini berisi ST. Badan program dalam bentuk Ladder (LD) menyusul di tahap native export.', en: 'This version contains ST. A Ladder (LD) body follows in the native-export stage.' },
+    { id: 'Program tampil sebagai Ladder (LD). Jika program memakai compare/math, badan program berupa ST.', en: 'The program opens as Ladder (LD). Programs using compare/math come in as ST.' },
   ],
   run(p, lang): ExportResult {
     const c = new Ctx(p, 'iec', lang);
     const st = buildST(p, c);
-    const varXml = st.decls.map((d) => {
+    const ld = plcopenLD(p, c);
+    if (!ld) c.warn('Program memakai compare/math, jadi badan program diexport sebagai ST (bukan ladder) agar pasti valid.', 'The program uses compare/math, so the body is exported as ST (not ladder) to stay valid.');
+    const decls = ld ? st.decls.filter((d) => !/:\s*(R_TRIG|F_TRIG);/.test(d) && !/^\s*rung\d+ :/.test(d)) : st.decls;
+    const varXml = decls.map((d) => {
       const m = d.match(/^\s*(\w+)\s*:\s*(\w+);(?:\s*\(\*\s*(.*?)\s*\*\))?/);
       if (!m) return '';
       const [, name, type, doc] = m;
@@ -157,7 +161,7 @@ ${varXml}
           </localVars>
         </interface>
         <body>
-          <ST><xhtml xmlns="http://www.w3.org/1999/xhtml">${xmlEscape(st.body.join('\n'))}</xhtml></ST>
+          ${ld ? `<LD>\n${ld}\n          </LD>` : `<ST><xhtml xmlns="http://www.w3.org/1999/xhtml">${xmlEscape(st.body.join('\n'))}</xhtml></ST>`}
         </body>
       </pou>
     </pous>
