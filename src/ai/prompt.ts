@@ -1,21 +1,23 @@
 import type { Lang } from '../i18n';
-import { defaults, templateById } from '../templates';
+import { EXAMPLES } from './dataset';
+import { retrieve } from './retrieve';
 import { projectToSpec } from './spec';
 
-/** Two worked examples taken from the verified templates, so the model sees the exact format and house style. */
-function examples(lang: Lang): string {
-  const pick = (id: string, prompt: string) => {
-    const t = templateById(id)!;
-    const spec = projectToSpec(t.build(defaults(t), lang));
-    return `Request: ${prompt}\nJSON:\n${JSON.stringify(spec)}`;
-  };
-  return [
-    pick('dol', lang === 'id' ? 'motor start stop dengan lampu indikator' : 'motor start stop with indicator lamps'),
-    pick('star-delta', lang === 'id' ? 'star delta 6 detik' : 'star delta, 6 seconds in star'),
-  ].join('\n\n');
+/** Worked examples: the verified dataset programs most similar to the request (fallback: DOL + star-delta). */
+function examples(lang: Lang, request?: string): string {
+  let picked = request ? retrieve(request, 3) : [];
+  if (picked.length < 2) {
+    const fb = ['dol-1', 'star-delta-1'].map((id) => EXAMPLES.find((e) => e.id === id)!).filter((e) => !picked.includes(e));
+    picked = [...picked, ...fb].slice(0, 3);
+  }
+  return picked.map((e) => {
+    const prompt = (lang === 'id' ? e.prompts.id[0] : e.prompts.en[0]) ?? e.prompts.id[0] ?? e.prompts.en[0];
+    return `Request: ${prompt}\nJSON:\n${JSON.stringify(projectToSpec(e.build(lang)))}`;
+  }).join('\n\n');
 }
 
-export function systemPrompt(lang: Lang): string {
+/** Rules and schema only (no examples): also the system prompt of the fine-tuning export. */
+export function systemRules(lang: Lang): string {
   const language = lang === 'id' ? 'Bahasa Indonesia' : 'English';
   return `You write PLC ladder programs as JSON for an editor that simulates them and exports them to Omron, Mitsubishi and Schneider software.
 
@@ -50,10 +52,14 @@ Rules that make the program correct on real machines:
 - Sequences: one memory bit per step, advance with set/reset, every step has a way out (STOP resets all steps).
 - Analog sensors: a word tag with "device":"analog" and "max"; scale with integer math that cannot overflow 16 bits (e.g. PCT = RAW / (max/100)), then compare against setpoints with hysteresis.
 - Prefer clear, small rungs over clever ones. 3–40 rungs.
-- Titles and comments in ${language}; each rung "comment" explains in one or two sentences what the rung does and why, for a student.
+- Titles and comments in ${language}; each rung "comment" explains in one or two sentences what the rung does and why, for a student.`;
+}
+
+export function systemPrompt(lang: Lang, request?: string): string {
+  return `${systemRules(lang)}
 
 Examples:
-${examples(lang)}`;
+${examples(lang, request)}`;
 }
 
 export function userPrompt(request: string, current?: string): string {

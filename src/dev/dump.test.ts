@@ -5,6 +5,7 @@ import { resolveAddresses } from '../core/addressing';
 import { TARGETS } from '../core/export';
 import { initialState, readBit, scan } from '../core/simulator';
 import { TEMPLATES, defaults } from '../templates';
+import { HANDMADE } from '../ai/dataset/handmade';
 import { contact, newTag, parallel, series, uid } from '../core/model';
 import type { LogicNode, OutputEl, Project, Tag } from '../core/types';
 
@@ -57,6 +58,7 @@ function randomProject(seed: number): Project {
 (dir ? it : it.skip)('dump exports and traces', () => {
   const cases = [
     ...TEMPLATES.map((t) => ({ id: t.id, p: t.build(defaults(t), 'en') })),
+    ...HANDMADE.map((e) => ({ id: `ds-${e.id}`, p: e.build('en') })),
     ...Array.from({ length: Number(process.env.FUZZ ?? 40) }, (_, i) => ({ id: `fuzz${String(i).padStart(2, '0')}`, p: randomProject(1000 + i) })),
   ];
   for (const { id, p } of cases) {

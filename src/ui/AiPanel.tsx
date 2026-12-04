@@ -1,7 +1,10 @@
 import { useRef, useState } from 'react';
 import type { Lang } from '../i18n';
 import type { Project } from '../core/types';
-import { AiError, FREE_ENDPOINT, callerFor, generateProgram, type AiSettings, type ProviderId } from '../ai/generate';
+import type { AiSettings, ProviderId } from '../ai/generate';
+
+// The AI module (prompt, dataset, retrieval) is loaded only when someone generates a program.
+const FREE_ENDPOINT: string = (import.meta.env?.VITE_AI_ENDPOINT as string | undefined) ?? '';
 import { usePersisted } from './store';
 
 export const useAiSettings = () =>
@@ -98,14 +101,17 @@ export function PromptBox({ lang, current, onResult, compact }: PromptProps) {
     setError(null);
     const ac = new AbortController();
     abort.current = ac;
+    let mod: typeof import('../ai/generate') | null = null;
     try {
-      const call = callerFor(settings);
-      const r = await generateProgram(text.trim(), lang, call, current, ac.signal, setStatus);
+      setStatus('thinking');
+      mod = await import('../ai/generate');
+      const call = mod.callerFor(settings);
+      const r = await mod.generateProgram(text.trim(), lang, call, current, ac.signal, setStatus);
       onResult(r.project, r.warnings);
       setText('');
     } catch (e) {
       if ((e as Error).name === 'AbortError') return;
-      if (e instanceof AiError) {
+      if (mod && e instanceof mod.AiError) {
         setError(`${L.errors[e.code]} ${e.message}`);
         if (e.code === 'no-key') setShowSettings(true);
       } else setError((e as Error).message);

@@ -142,7 +142,7 @@ export function specToProject(raw: unknown): ValidationResult {
         if (!type) errors.push(`${w}: counter type must be CTU or CTD.`);
         if (!(Number.isInteger(preset) && preset > 0 && preset <= 9999)) errors.push(`${w}: "preset" must be an integer 1–9999.`);
         const id = need(o.counter, ['counter'], w, 'counter');
-        const rst = o.reset !== undefined ? need(o.reset, ['input', 'memory', 'output'], w, 'input') : undefined;
+        const rst = o.reset !== undefined ? need(o.reset, ['input', 'memory', 'output', 'timer', 'counter'], w, 'input') : undefined;
         if (id && type && preset > 0) out.push({ kind: 'counter', id: uid('o'), tag: id, type, preset, reset: rst ?? undefined });
       } else if ('math' in o) {
         const op = (['MOV', 'ADD', 'SUB', 'MUL', 'DIV', 'INC', 'DEC'] as const).find((t) => t === String(o.math).toUpperCase());

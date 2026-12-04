@@ -115,7 +115,7 @@ export interface GenerateResult { project: Project; warnings: string[]; attempts
  * `current` switches to "modify this program" mode.
  */
 export async function generateProgram(request: string, lang: Lang, call: Caller, current?: Project, signal?: AbortSignal, onStatus?: (s: 'thinking' | 'repairing') => void): Promise<GenerateResult> {
-  const system = systemPrompt(lang);
+  const system = systemPrompt(lang, request);
   const turns: ChatTurn[] = [{ role: 'user', text: userPrompt(request, current ? JSON.stringify(projectToSpec(current)) : undefined) }];
   let lastErrors: string[] = [];
   for (let attempt = 1; attempt <= 2; attempt++) {

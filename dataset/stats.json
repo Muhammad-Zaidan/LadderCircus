@@ -1,0 +1,7 @@
+{
+  "programs": 43,
+  "trainPrograms": 37,
+  "evalPrograms": 6,
+  "trainRows": 118,
+  "evalRows": 18
+}

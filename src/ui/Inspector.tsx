@@ -46,7 +46,7 @@ const KINDS_FOR: Record<string, TagKind[]> = {
   counter: ['counter'],
   word: ['word', 'timer', 'counter'],
   wordOut: ['word'],
-  reset: ['input', 'memory', 'output'],
+  reset: ['input', 'memory', 'output', 'timer', 'counter'],
 };
 
 export function TagPicker({ lang, project, addr, value, kinds, onChange, onNew, allowNone, label }: {
