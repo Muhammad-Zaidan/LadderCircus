@@ -13,6 +13,9 @@ import {
   type LeafTool, type OutTool,
 } from './ops';
 import { PromptBox, aiText } from './AiPanel';
+import { Scene } from '../viz/Scene';
+import { Story } from '../viz/Story';
+import { Timing } from '../viz/Timing';
 import { SimPanel } from './SimPanel';
 import { download, type useProjectHistory } from './store';
 import { t, type Key } from './strings';
@@ -70,6 +73,9 @@ export function Editor({ lang, hist, brand, onBrand, onHome, onLang }: Props) {
   const [tab, setTab] = useState<Tab>('props');
   const [mview, setMview] = useState<MobileView>('ladder');
   const [aiOpen, setAiOpen] = useState(false);
+  const [vizTab, setVizTab] = useState<'machine' | 'timing' | 'story'>('machine');
+  const [vizOpen, setVizOpen] = useState(true);
+  const [storyRung, setStoryRung] = useState<string | null>(null);
   const [zoom, setZoom] = useState(() => (typeof window !== 'undefined' && window.innerWidth < 600 ? 0.7 : 1));
   const mobile = useIsMobile();
   const sim = useSimulation(project, mode === 'sim');
@@ -185,7 +191,7 @@ export function Editor({ lang, hist, brand, onBrand, onHome, onLang }: Props) {
   const exportPanel = <ExportPanel lang={lang} project={project} brand={brand} onBrand={onBrand} />;
   const simPanel = (compact: boolean) => (
     <SimPanel lang={lang} project={project} addr={addr} sim={sim.state} onInput={sim.setInput} paused={sim.paused} onPause={sim.setPaused}
-      speed={sim.speed} onSpeed={sim.setSpeed} onReset={sim.reset} onAnalog={sim.setWord} compact={compact} />
+      speed={sim.speed} onSpeed={sim.setSpeed} onReset={sim.reset} onAnalog={sim.setWord} driven={sim.driven} compact={compact} />
   );
 
   const dragStart = (pl: DropPayload) => (e: DragEvent) => {
@@ -239,9 +245,33 @@ export function Editor({ lang, hist, brand, onBrand, onHome, onLang }: Props) {
           <button type="button" className="ghost sm" onClick={() => update((p) => ({ ...p, ai: undefined }))}>{L('aiDismiss')}</button>
         </div>
       )}
+      {mode === 'sim' && (
+        <section className="viz" aria-label={L('viz')} onClick={(e) => e.stopPropagation()}>
+          <div className="viz-tabs" role="tablist">
+            {(['machine', 'timing', 'story'] as const).map((v) => (
+              <button key={v} type="button" role="tab" aria-selected={vizTab === v && vizOpen} className={vizTab === v && vizOpen ? 'on' : ''} onClick={() => { setVizTab(v); setVizOpen(true); }}>
+                {L(v === 'machine' ? 'vizMachine' : v === 'timing' ? 'vizTiming' : 'vizStory')}
+              </button>
+            ))}
+            <button type="button" className="ghost sm viz-toggle" aria-expanded={vizOpen} onClick={() => setVizOpen((o) => !o)}>{vizOpen ? L('hide') : L('show')}</button>
+          </div>
+          {vizOpen && (
+            <div className="viz-body" role="tabpanel">
+              {vizTab === 'machine' && (
+                <>
+                  <Scene lang={lang} project={project} sim={sim.state} plantState={sim.plantState} />
+                  {sim.plant && <p className="field-h">{L('plantNote')}</p>}
+                </>
+              )}
+              {vizTab === 'timing' && <Timing lang={lang} project={project} history={sim.history} now={sim.state.time} />}
+              {vizTab === 'story' && <Story lang={lang} project={project} events={sim.events} now={sim.state.time} onInput={sim.setInput} onFocusRung={setStoryRung} />}
+            </div>
+          )}
+        </section>
+      )}
       {mode === 'sim' && <p className="sim-hint">{L('simHint')}</p>}
       {project.rungs.map((r, i) => (
-        <article key={r.id} id={`rung-${r.id}`} className={`rungcard ${activeRung === r.id ? 'active' : ''} ${sim.state.rungPower[r.id] && mode === 'sim' ? 'powered' : ''}`}
+        <article key={r.id} id={`rung-${r.id}`} className={`rungcard ${activeRung === r.id ? 'active' : ''} ${mode === 'sim' && vizTab === 'story' && vizOpen && storyRung === r.id ? 'story-focus' : ''} ${sim.state.rungPower[r.id] && mode === 'sim' ? 'powered' : ''}`}
           onClick={(e) => { e.stopPropagation(); setActiveRung(r.id); setSelected(null); }}>
           <header className="rung-h">
             <span className="rnum" aria-label={`${L('rung')} ${i + 1}`}>{i + 1}</span>

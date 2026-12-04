@@ -16,12 +16,14 @@ interface Props {
   onSpeed: (s: number) => void;
   onReset: () => void;
   onAnalog?: (tag: string, v: number) => void;
+  /** inputs driven by the plant model (shown as automatic) */
+  driven?: Set<string>;
   compact?: boolean;
 }
 
 const capture = (e: { currentTarget: Element; pointerId: number }) => { try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ } };
 
-export function SimPanel({ lang, project, addr, sim, onInput, paused, onPause, speed, onSpeed, onReset, onAnalog, compact }: Props) {
+export function SimPanel({ lang, project, addr, sim, onInput, paused, onPause, speed, onSpeed, onReset, onAnalog, driven, compact }: Props) {
   const L = (k: Key) => t(lang, k);
   const inputs = project.tags.filter((x) => x.kind === 'input');
   const outputs = project.tags.filter((x) => x.kind === 'output' || x.kind === 'memory');
@@ -52,11 +54,13 @@ export function SimPanel({ lang, project, addr, sim, onInput, paused, onPause, s
           {inputs.map((tg) => {
             const on = !!sim.bits[tg.id];
             const momentary = (tg.device ?? 'pushbutton') === 'pushbutton';
+            const auto = !!driven?.has(tg.id);
             return (
               <button
                 key={tg.id}
                 type="button"
-                className={`inbtn ${on ? 'on' : ''} ${momentary ? 'pb' : 'sw'}`}
+                className={`inbtn ${on ? 'on' : ''} ${momentary ? 'pb' : 'sw'} ${auto ? 'auto' : ''}`}
+                disabled={auto}
                 aria-pressed={on}
                 title={tg.comment}
                 onPointerDown={momentary ? (e) => { capture(e); onInput(tg.id, true); } : undefined}
@@ -69,7 +73,7 @@ export function SimPanel({ lang, project, addr, sim, onInput, paused, onPause, s
                 <span className="led" aria-hidden />
                 <span className="inname">{tg.name}</span>
                 <span className="inmeta mono">{addr[tg.id]}</span>
-                <span className="inmeta">{momentary ? L('hold') : L('toggle')}</span>
+                <span className="inmeta">{auto ? L('auto') : momentary ? L('hold') : L('toggle')}</span>
               </button>
             );
           })}
@@ -82,11 +86,12 @@ export function SimPanel({ lang, project, addr, sim, onInput, paused, onPause, s
           <div className="analogs">
             {analogs.map((tg) => {
               const max = tg.max ?? 4000;
+              const auto = !!driven?.has(tg.id);
               const v = sim.words[tg.id] ?? 0;
               return (
                 <label key={tg.id} className="analog">
                   <span className="lname">{tg.name} <span className="mono lad">{addr[tg.id]}</span></span>
-                  <input type="range" min={0} max={max} step={Math.max(1, Math.round(max / 200))} value={v} onChange={(e) => onAnalog?.(tg.id, Number(e.target.value))} />
+                  <input type="range" disabled={auto} min={0} max={max} step={Math.max(1, Math.round(max / 200))} value={v} onChange={(e) => onAnalog?.(tg.id, Number(e.target.value))} />
                   <span className="mono">{v} / {max} ({Math.round((v / max) * 100)}%)</span>
                 </label>
               );

@@ -1,46 +1,68 @@
-# Rangkai: ladder PLC dari template, editor, dan simulasi
+# Rangkai: ladder PLC dari prompt, template, editor, dan simulasi
 
-> Nama sementara. Proyek ini nanti dipindah ke repo sendiri.
+> Nama sementara. Proyek ini akan dipindah ke repo sendiri.
 
-Web app untuk membuat program ladder PLC: pilih template parametrik atau gambar sendiri, jalankan simulasinya langsung di browser, lalu export ke software PLC. Seluruhnya berjalan di browser (statis), tanpa server dan tanpa akun.
+Web app untuk membuat program ladder PLC: tulis kebutuhan mesin (AI), pilih template parametrik, atau gambar sendiri. Jalankan simulasi dengan animasi mesin, lalu buka hasilnya di software PLC. Semuanya berjalan di browser (situs statis). Satu-satunya server opsional adalah proxy AI gratis (Cloudflare Worker).
 
-## Status MVP: tahap 1
+## Fitur
 
-| Fitur | Status |
+| Fitur | Keterangan |
 |---|---|
-| Model ladder generik (seri/paralel, satu logika → semua brand) | ✅ |
-| Editor: palet ketuk/seret, sisip seri/paralel, pilih grup, undo/redo, rung naik/turun/duplikat | ✅ |
-| Simulator scan-cycle: NO/NC, tepi P/N, coil, set/reset, TON/TOF/TP, CTU/CTD, compare, MOV/ADD/SUB/MUL/DIV/INC/DEC | ✅ |
-| 13 template parametrik (motor, proses, umum) + penjelasan per rung + wiring PLC | ✅ |
-| Tabel I/O, alamat otomatis per brand + override manual | ✅ |
-| Export Omron CX-Programmer (mnemonic + simbol) | ✅ belum diverifikasi |
-| Export GX Works2 / GX Works3 (IL + CSV + komentar device) | ✅ belum diverifikasi |
-| Export Machine Expert Basic M221 (IL + konfigurasi) | ✅ belum diverifikasi |
-| Export Machine Expert / CODESYS (PLCopen XML), IEC Structured Text | ✅ belum diverifikasi |
-| Bahasa Indonesia / Inggris, desktop + HP, mode gelap | ✅ |
-| Prompt AI (free tier + BYOK) | ⏳ tahap 2 |
-| File project native (.smbp, .cxp, .gxw, .gx3) | ⏳ riset, tahap 3 |
-| Instruksi lanjutan: analog scaling, shift register, PID | ⏳ |
-| Visualisasi: animasi mesin, timing diagram, mode cerita | ⏳ setelah MVP di-acc |
+| Editor ladder | Palet ketuk/seret, sisip seri/paralel, pilih grup, undo/redo, rung naik/turun/duplikat |
+| Simulator scan-cycle | NO/NC, tepi P/N, coil, set/reset, TON/TOF/TP, CTU/CTD, compare, MOV/ADD/SUB/MUL/DIV/INC/DEC, input analog |
+| 17 template parametrik | Motor (DOL, star-delta, forward-reverse, sequential, jog), proses (conveyor, level tangki, mixing, pengisian botol), umum (lalu lintas, parkir, lampu tangga, alarm), lanjutan (level analog, suhu, pick & place, lift 3 lantai) |
+| Prompt AI | Gratis via proxy (kuota harian), atau BYOK Gemini / Claude. Hasil AI divalidasi ketat dan diperbaiki otomatis satu kali |
+| Visualisasi | Animasi mesin dengan model fisik (sensor bergerak sendiri), timing diagram, dan mode cerita dengan skenario otomatis |
+| Export | Lihat tabel di bawah |
+| Lainnya | Bahasa Indonesia/Inggris, desktop dan HP, mode gelap, tersimpan di browser |
 
-"Belum diverifikasi" artinya format dibuat dari dokumentasi publik dan belum dites dengan membukanya di software vendor.
+### Export
+
+| Software | File | Cara buka |
+|---|---|---|
+| Omron CX-Programmer | `.cxp` + `.cxt` (proyek CP1E-NA) | File → Open |
+| Mitsubishi GX Works2 | CSV program (UTF-16, format GX) | Edit → Read from CSV File |
+| Mitsubishi GX Works3 | CSV program (UTF-16, format GX) | Edit → Import File |
+| Schneider Machine Expert Basic / SoMachine Basic | `.smbp` (proyek TM221CE16R) | Open |
+| Schneider Machine Expert / CODESYS | PLCopen XML dengan badan Ladder (LD) | Project → Import PLCopenXML |
+| IEC 61131-3 | Structured Text | salin ke POU |
+
+File proyek GX Works (`.gxw`/`.gx3`) tidak bisa dibuat di luar software Mitsubishi; impor CSV adalah jalur resmi Mitsubishi.
+
+## Bagaimana export diverifikasi
+
+Software vendor tidak bisa dijalankan di lingkungan ini, jadi setiap format diuji dengan cara lain (`npm run verify:exports`):
+
+1. **PLCopen XML** divalidasi terhadap skema resmi TC6 v2.01.
+2. **`.smbp`** dibangun di atas kerangka file yang disimpan oleh Machine Expert Basic sendiri, dan strukturnya dibandingkan elemen per elemen.
+3. **`.cxp`/`.cxt`** dibandingkan dengan struktur file asli CX-Programmer. File `.cxp` didekompres ulang dengan dekoder PKWARE DCL independen.
+4. **Emulator independen** untuk setiap format menjalankan *file hasil export* (mnemonic dari `.cxp`, CSV GX, IL di dalam `.smbp`, graf ladder PLCopen) scan demi scan, lalu membandingkannya dengan simulator. Uji ini mencakup semua template dan 40 program acak.
+
+Status tetap "belum diverifikasi di software asli" sampai file dibuka di software vendor.
 
 ## Menjalankan
 
 ```bash
 npm install
-npm run dev      # http://localhost:5173
-npm test         # unit test simulator, template, exporter
-npm run build    # hasil statis di dist/ (bisa di-host di Cloudflare Pages / GitHub Pages)
+npm run dev             # http://localhost:5173
+npm test                # unit test: simulator, template, AI, worker, visualisasi
+npm run verify:exports  # verifikasi semua format export (butuh python3 dan xmllint)
+npm run build           # situs statis di dist/
 ```
+
+Proxy AI gratis: lihat `worker/README.md`. Saat build, isi `VITE_AI_ENDPOINT` dengan URL worker.
 
 ## Struktur
 
 ```
 src/core/          model ladder, alamat per brand, simulator
-src/core/export/   exporter per software
-src/templates/     template parametrik (DSL kecil di dsl.ts)
+src/core/export/   exporter per software (+ kerangka .smbp)
+src/ai/            format JSON AI, validator, prompt, provider
+src/templates/     template parametrik
+src/viz/           model fisik, scene animasi, timing diagram, cerita, skenario
 src/ui/            editor, simulasi, I/O, penjelasan, export
+worker/            proxy AI gratis (Cloudflare Worker)
+tools/verify/      skema, pengecek struktur, emulator
 ```
 
 Program ini adalah draft dan wajib direview serta diuji oleh orang yang kompeten sebelum dijalankan di mesin sungguhan.
