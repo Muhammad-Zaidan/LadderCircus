@@ -54,7 +54,18 @@ export function specToProject(raw: unknown): ValidationResult {
     if (tag.kind === 'input') tag.device = (['pushbutton', 'switch', 'sensor'] as const).find((d) => d === t.device) ?? 'pushbutton';
     tags.set(name, tag);
   }
-  const need = (name: unknown, kinds: TagKind[], where: string, create: TagKind): string | null => {
+  // Undeclared tags: infer their kind from how outputs use them before reading any contact.
+  const inferred = new Map<string, TagKind>();
+  for (const r of spec.rungs) for (const o of (Array.isArray(r?.outputs) ? r.outputs : []) as Record<string, unknown>[]) {
+    if (!o || typeof o !== 'object') continue;
+    const put = (n: unknown, k: TagKind) => { if (typeof n === 'string' && !inferred.has(norm(n))) inferred.set(norm(n), k); };
+    if ('timer' in o) put(o.timer, 'timer');
+    else if ('counter' in o) put(o.counter, 'counter');
+    else if ('math' in o) put(o.out, 'word');
+    else put(o.coil ?? o.set ?? o.reset, 'output');
+  }
+  const need = (name: unknown, kinds: TagKind[], where: string, fallback: TagKind): string | null => {
+    const create = typeof name === 'string' && inferred.has(norm(name)) && kinds.includes(inferred.get(norm(name))!) ? inferred.get(norm(name))! : fallback;
     if (typeof name !== 'string' || !name.trim()) { errors.push(`${where}: missing tag name.`); return null; }
     const n = norm(name);
     let t = tags.get(n);

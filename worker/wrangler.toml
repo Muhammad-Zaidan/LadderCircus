@@ -1,0 +1,13 @@
+name = "rangkai-ai"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+[vars]
+ALLOWED_ORIGINS = "http://localhost:5173"
+DAILY_LIMIT = "20"
+GEMINI_MODEL = "gemini-2.5-flash"
+
+# Create with: npx wrangler kv namespace create QUOTA  → paste the id below
+[[kv_namespaces]]
+binding = "QUOTA"
+id = "REPLACE_WITH_KV_ID"

@@ -4,9 +4,11 @@ const S = {
   appName: { id: 'Rangkai', en: 'Rangkai' },
   tagline: { id: 'Ladder itu mudah, kalau logikanya sampai.', en: 'Ladder is easy once the logic clicks.' },
   heroBody: {
-    id: 'Mulai dari template yang sudah teruji atau gambar sendiri, jalankan simulasinya langsung di browser, lalu export ke CX-Programmer, GX Works, atau Machine Expert.',
-    en: 'Start from a tested template or draw your own, run the simulation right in the browser, then export to CX-Programmer, GX Works or Machine Expert.',
+    id: 'Tulis kebutuhan mesinmu, pilih template yang sudah teruji, atau gambar sendiri. Jalankan simulasinya di browser, lalu buka hasilnya di CX-Programmer, GX Works, atau Machine Expert.',
+    en: 'Describe your machine, pick a tested template, or draw it yourself. Run the simulation in the browser, then open the result in CX-Programmer, GX Works or Machine Expert.',
   },
+  aiEdit: { id: 'Ubah dengan AI', en: 'Edit with AI' },
+  aiDismiss: { id: 'Sudah saya periksa', en: 'I have checked it' },
   heroTry: { id: 'Coba tekan START, lalu STOP.', en: 'Try pressing START, then STOP.' },
   openTemplates: { id: 'Pilih template', en: 'Browse templates' },
   startBlank: { id: 'Mulai dari kosong', en: 'Start blank' },

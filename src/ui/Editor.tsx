@@ -12,6 +12,7 @@ import {
   addLeaf, addOutput, addTag, deleteElement, deleteRung, duplicateRung, insertRung, moveRung, parentGroupId, patchElement, patchRung, patchTag,
   type LeafTool, type OutTool,
 } from './ops';
+import { PromptBox, aiText } from './AiPanel';
 import { SimPanel } from './SimPanel';
 import { download, type useProjectHistory } from './store';
 import { t, type Key } from './strings';
@@ -68,6 +69,7 @@ export function Editor({ lang, hist, brand, onBrand, onHome, onLang }: Props) {
   const [place, setPlace] = useState<'after' | 'parallel'>('after');
   const [tab, setTab] = useState<Tab>('props');
   const [mview, setMview] = useState<MobileView>('ladder');
+  const [aiOpen, setAiOpen] = useState(false);
   const [zoom, setZoom] = useState(() => (typeof window !== 'undefined' && window.innerWidth < 600 ? 0.7 : 1));
   const mobile = useIsMobile();
   const sim = useSimulation(project, mode === 'sim');
@@ -225,6 +227,18 @@ export function Editor({ lang, hist, brand, onBrand, onHome, onLang }: Props) {
 
   const canvas = (
     <div className="canvas" ref={canvasRef} onClick={() => setSelected(null)}>
+      {aiOpen && (
+        <div className="ai-pop" onClick={(e) => e.stopPropagation()}>
+          <PromptBox lang={lang} compact current={project} onResult={(p, warnings) => { update(() => ({ ...p, name: project.name, ai: { warnings } })); setAiOpen(false); setSelected(null); }} />
+        </div>
+      )}
+      {project.ai && (
+        <div className="notice amber ai-note" role="note" onClick={(e) => e.stopPropagation()}>
+          <strong>{aiText(lang).review}</strong>
+          {project.ai.warnings.length > 0 && <ul>{project.ai.warnings.slice(0, 6).map((w) => <li key={w}>{w}</li>)}</ul>}
+          <button type="button" className="ghost sm" onClick={() => update((p) => ({ ...p, ai: undefined }))}>{L('aiDismiss')}</button>
+        </div>
+      )}
       {mode === 'sim' && <p className="sim-hint">{L('simHint')}</p>}
       {project.rungs.map((r, i) => (
         <article key={r.id} id={`rung-${r.id}`} className={`rungcard ${activeRung === r.id ? 'active' : ''} ${sim.state.rungPower[r.id] && mode === 'sim' ? 'powered' : ''}`}
@@ -287,6 +301,7 @@ export function Editor({ lang, hist, brand, onBrand, onHome, onLang }: Props) {
         </button>
       </div>
       <div className="tb-right">
+        <button type="button" className={`ghost sm ai-btn ${aiOpen ? 'on' : ''}`} aria-expanded={aiOpen} onClick={() => setAiOpen((v) => !v)}>✦ <span className="hide-s">{L('aiEdit')}</span></button>
         <button type="button" className="icon" onClick={undo} disabled={!canUndo} aria-label={L('undo')} title={`${L('undo')} (Ctrl+Z)`}>↶</button>
         <button type="button" className="icon" onClick={redo} disabled={!canRedo} aria-label={L('redo')} title={`${L('redo')} (Ctrl+Y)`}>↷</button>
         <span className="hide-m"><BrandSelect lang={lang} brand={brand} onBrand={onBrand} /></span>

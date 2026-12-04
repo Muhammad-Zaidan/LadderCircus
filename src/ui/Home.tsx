@@ -4,6 +4,7 @@ import { BRANDS, resolveAddresses } from '../core/addressing';
 import { readBit } from '../core/simulator';
 import type { Project, Tag } from '../core/types';
 import { TEMPLATES, defaults, type Category, type Params, type Template } from '../templates';
+import { PromptBox } from './AiPanel';
 import { Logo } from './Editor';
 import { LadderRung, rungLogicWidth } from './LadderRung';
 import { t, type Key } from './strings';
@@ -43,8 +44,9 @@ export function Home({ lang, onLang, hasProject, onContinue, onBlank, onOpen }: 
           <div className="hero-copy">
             <h1>{L('tagline')}</h1>
             <p className="lead">{L('heroBody')}</p>
-            <div className="row gap wrap">
-              <a className="btn primary" href="#templates">{L('openTemplates')}</a>
+            <PromptBox lang={lang} onResult={(p, warnings) => onOpen({ ...p, ai: { warnings } })} />
+            <div className="row gap wrap alt-starts">
+              <a className="btn ghost" href="#templates">{L('openTemplates')}</a>
               <button type="button" className="btn ghost" onClick={onBlank}>{L('startBlank')}</button>
               {hasProject && <button type="button" className="btn ghost" onClick={onContinue}>{L('continueProject')}</button>}
             </div>

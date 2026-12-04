@@ -408,3 +408,23 @@ textarea { resize: vertical; }
 }
 input[aria-invalid='true'] { border-color: var(--stop); }
 .tagnote.bad { color: var(--stop); }
+
+/* ---------- AI ---------- */
+.promptbox { display: grid; gap: 10px; margin: 0 0 18px; max-width: 560px; }
+.promptbox textarea { font-size: 1rem; line-height: 1.45; padding: 12px 14px; min-height: 96px; border-radius: 8px; border-color: var(--ink-3); }
+.promptbox.compact textarea { min-height: 72px; font-size: 0.95rem; }
+.ex-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.chip.sm { min-height: 30px; padding: 3px 11px; font-size: 0.82rem; text-align: left; }
+.busy { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-2); font-size: 0.92rem; }
+.spinner { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--rule); border-top-color: var(--live); animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.error { color: var(--stop); font-size: 0.9rem; }
+.alt-starts .btn { min-height: 40px; }
+.ai-btn.on { background: var(--surface-2); }
+.ai-pop { background: var(--surface); border: 1px solid var(--ink-3); border-radius: var(--radius); padding: 12px; }
+.ai-pop .promptbox { margin: 0; max-width: none; }
+.ai-note { justify-items: start; }
+.modal.small { width: min(480px, 100%); }
+.modal-pad { padding: 16px 20px 20px; display: grid; gap: 12px; }
+.row.end { justify-content: flex-end; }
+@media (max-width: 520px) { .hide-s { display: none; } }
