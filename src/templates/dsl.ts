@@ -14,6 +14,7 @@ export class B {
   private tag(kind: Tag['kind'], name: string, comment: string, device?: InputDevice) {
     const t = newTag(kind, name, comment);
     if (kind === 'input') t.device = device ?? 'pushbutton';
+    else delete t.device;
     this.tags.push(t);
     return t.id;
   }
@@ -23,6 +24,12 @@ export class B {
   timer = (name: string, comment: string) => this.tag('timer', name, comment);
   counter = (name: string, comment: string) => this.tag('counter', name, comment);
   word = (name: string, comment: string) => this.tag('word', name, comment);
+  analog = (name: string, comment: string, max: number) => {
+    const id = this.tag('word', name, comment);
+    const t = this.tags[this.tags.length - 1];
+    t.device = 'analog'; t.max = max;
+    return id;
+  };
 
   r(logic: LogicNode[], outputs: OutputEl[], title: string, comment: string) {
     this.rungs.push(rung(logic, outputs, title, comment));

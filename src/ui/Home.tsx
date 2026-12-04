@@ -61,7 +61,7 @@ export function Home({ lang, onLang, hasProject, onContinue, onBlank, onOpen }: 
               <p className="muted">{L('templatesLead')}</p>
             </div>
             <div className="chips" role="radiogroup" aria-label={L('templates')}>
-              {(['all', 'motor', 'process', 'general'] as const).map((c) => (
+              {(['all', 'motor', 'process', 'general', 'advanced'] as const).map((c) => (
                 <button key={c} type="button" role="radio" aria-checked={cat === c} className={`chip ${cat === c ? 'on' : ''}`} onClick={() => setCat(c)}>
                   {c === 'all' ? L('all') : L(`cat_${c}` as Key)}
                 </button>

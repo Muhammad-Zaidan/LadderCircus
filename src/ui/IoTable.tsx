@@ -71,6 +71,16 @@ export function IoTable({ lang, project, brand, addr, onBrand, onPatchTag, onAdd
                         </select>
                       )}
                       {dup(tg.name) && <span className="tagnote bad">{L('dupName')}</span>}
+                      {k === 'word' && (
+                        <div className="row gap">
+                          <select aria-label={`${L('device')} ${tg.name}`} value={tg.device === 'analog' ? 'analog' : 'data'}
+                            onChange={(e) => onPatchTag(tg.id, e.target.value === 'analog' ? { device: 'analog', max: tg.max ?? 4000 } : { device: undefined })}>
+                            <option value="data">{L('d_data')}</option>
+                            <option value="analog">{L('d_analog')}</option>
+                          </select>
+                          {tg.device === 'analog' && <input type="number" min={1} aria-label={`${L('analogMax')} ${tg.name}`} title={L('analogMax')} value={tg.max ?? 4000} onChange={(e) => onPatchTag(tg.id, { max: Math.max(1, Math.trunc(Number(e.target.value)) || 1) })} />}
+                        </div>
+                      )}
                       {!used.has(tg.id) && <span className="tagnote">{L('unusedTag')}</span>}
                     </div>
                     <button type="button" className="icon" role="cell" aria-label={`${L('deleteTag')} ${tg.name}`}

@@ -6,7 +6,7 @@ import { TARGETS } from './export';
 import { mitsubishiIL } from './export/mitsubishi';
 import { omronProgram } from './export/omron';
 import { insertAt, leaves, removeNode, series, contact, parallel } from './model';
-import { initialState, readBit, run } from './simulator';
+import { initialState, readBit, run, scan } from './simulator';
 import type { Project } from './types';
 
 const build = (id: string, over: Record<string, number | boolean> = {}): Project => {
@@ -176,5 +176,70 @@ describe('exporters', () => {
     const r = TARGETS.find((t) => t.id === 'm221')!.run(p, 'en');
     expect(r.files[0].content).toContain('<RungEntity>');
     expect(r.files[0].content).toContain('<TimerTM>');
+  });
+});
+
+describe('advanced templates', () => {
+  const runW = (p: Project, s: ReturnType<typeof initialState>, bits: Record<string, boolean>, words: Record<string, number>, ms: number) => {
+    let cur = { ...s, bits: { ...s.bits, ...bits }, words: { ...s.words, ...words } };
+    for (let t = 0; t < ms; t += 10) cur = scan(p, { ...cur, words: { ...cur.words, ...words } }, 10);
+    return cur;
+  };
+
+  it('analog level: pump follows low/high setpoints with hysteresis', () => {
+    const p = build('analog-level', { raw: 4000, low: 30, high: 80 });
+    const [auto, lvl, pump] = ['AUTO', 'LEVEL_RAW', 'PUMP'].map((n) => tagId(p, n));
+    let s = runW(p, initialState(p), { [auto]: true }, { [lvl]: 1000 }, 50); // 25 %
+    expect(readBit(s, pump)).toBe(true);
+    s = runW(p, s, {}, { [lvl]: 2400 }, 50); // 60 %: still filling
+    expect(readBit(s, pump)).toBe(true);
+    s = runW(p, s, {}, { [lvl]: 3300 }, 50); // 82 %: stop
+    expect(readBit(s, pump)).toBe(false);
+    s = runW(p, s, {}, { [lvl]: 2400 }, 50); // 60 %: stays off
+    expect(readBit(s, pump)).toBe(false);
+  });
+
+  it('temperature: heater cycles around the setpoint', () => {
+    const p = build('temperature', { sp: 60, hyst: 2, range: 200 });
+    const [run, tr, heater] = ['RUN', 'TEMP_RAW', 'HEATER'].map((n) => tagId(p, n));
+    const raw = (c: number) => c * 20;
+    let s = runW(p, initialState(p), { [run]: true }, { [tr]: raw(50) }, 50);
+    expect(readBit(s, heater)).toBe(true);
+    s = runW(p, s, {}, { [tr]: raw(61) }, 50);
+    expect(readBit(s, heater)).toBe(true);
+    s = runW(p, s, {}, { [tr]: raw(63) }, 50);
+    expect(readBit(s, heater)).toBe(false);
+    s = runW(p, s, {}, { [tr]: raw(59) }, 50);
+    expect(readBit(s, heater)).toBe(false);
+  });
+
+  it('pick & place runs a full cycle when sensors follow the actuators', () => {
+    const p = build('pick-place', { grip: 0.5 });
+    const id = (n: string) => tagId(p, n);
+    let s = initialState(p);
+    // plant model: sensors follow the solenoids instantly
+    const plant = () => ({ [id('LS_DOWN')]: readBit(s, id('Y_DOWN')), [id('LS_UP')]: !readBit(s, id('Y_DOWN')), [id('LS_RIGHT')]: readBit(s, id('Y_RIGHT')), [id('LS_LEFT')]: !readBit(s, id('Y_RIGHT')) });
+    const steps: string[] = [];
+    for (let t = 0; t < 6000; t += 10) {
+      s = scan(p, { ...s, bits: { ...s.bits, ...plant(), [id('START')]: t < 30 } }, 10);
+      const active = ['S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8'].filter((n) => readBit(s, id(n)));
+      const k = active.join(',') || 'idle';
+      if (steps[steps.length - 1] !== k) steps.push(k);
+    }
+    expect(steps).toEqual(['S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8', 'idle']);
+  });
+
+  it('elevator goes up to a call and stops at the floor', () => {
+    const p = build('elevator');
+    const id = (n: string) => tagId(p, n);
+    let s = run(p, initialState(p), { [id('LS1')]: true }, 50);
+    s = run(p, s, { [id('CALL3')]: true }, 30);
+    s = run(p, s, { [id('CALL3')]: false, [id('LS1')]: false }, 50);
+    expect(readBit(s, id('MOTOR_UP'))).toBe(true);
+    s = run(p, s, { [id('LS2')]: true }, 50);
+    expect(readBit(s, id('MOTOR_UP'))).toBe(true); // passes floor 2
+    s = run(p, s, { [id('LS2')]: false, [id('LS3')]: true }, 50);
+    expect(readBit(s, id('MOTOR_UP'))).toBe(false);
+    expect(readBit(s, id('H_CALL3'))).toBe(false);
   });
 });

@@ -15,16 +15,18 @@ interface Props {
   speed: number;
   onSpeed: (s: number) => void;
   onReset: () => void;
+  onAnalog?: (tag: string, v: number) => void;
   compact?: boolean;
 }
 
 const capture = (e: { currentTarget: Element; pointerId: number }) => { try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ } };
 
-export function SimPanel({ lang, project, addr, sim, onInput, paused, onPause, speed, onSpeed, onReset, compact }: Props) {
+export function SimPanel({ lang, project, addr, sim, onInput, paused, onPause, speed, onSpeed, onReset, onAnalog, compact }: Props) {
   const L = (k: Key) => t(lang, k);
   const inputs = project.tags.filter((x) => x.kind === 'input');
   const outputs = project.tags.filter((x) => x.kind === 'output' || x.kind === 'memory');
-  const internals = project.tags.filter((x) => x.kind === 'timer' || x.kind === 'counter' || x.kind === 'word');
+  const analogs = project.tags.filter((x) => x.kind === 'word' && x.device === 'analog');
+  const internals = project.tags.filter((x) => x.kind === 'timer' || x.kind === 'counter' || (x.kind === 'word' && x.device !== 'analog'));
   const presets = new Map<string, number>();
   for (const r of project.rungs) for (const o of r.outputs) {
     if (o.kind === 'timer') presets.set(o.tag, o.presetMs);
@@ -73,6 +75,25 @@ export function SimPanel({ lang, project, addr, sim, onInput, paused, onPause, s
           })}
         </div>
       </section>
+
+      {analogs.length > 0 && (
+        <section aria-label={L('d_analog')}>
+          <h3>{L('d_analog')}</h3>
+          <div className="analogs">
+            {analogs.map((tg) => {
+              const max = tg.max ?? 4000;
+              const v = sim.words[tg.id] ?? 0;
+              return (
+                <label key={tg.id} className="analog">
+                  <span className="lname">{tg.name} <span className="mono lad">{addr[tg.id]}</span></span>
+                  <input type="range" min={0} max={max} step={Math.max(1, Math.round(max / 200))} value={v} onChange={(e) => onAnalog?.(tg.id, Number(e.target.value))} />
+                  <span className="mono">{v} / {max} ({Math.round((v / max) * 100)}%)</span>
+                </label>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       <section aria-label={L('simOutputs')}>
         <h3>{L('simOutputs')}</h3>

@@ -24,7 +24,8 @@ Reply with one JSON object and nothing else. Schema:
   "name": string,                     // short program name
   "description": string,
   "tags": [ { "name": "START", "kind": "input|output|memory|timer|counter|word",
-              "device": "pushbutton|switch|sensor" (inputs only), "comment": string } ],
+              "device": "pushbutton|switch|sensor" (inputs) or "analog" (word tags read from an analog input),
+              "max": full-scale raw value (analog only, e.g. 4000), "comment": string } ],
   "rungs": [ { "title": string, "comment": string,
                "logic": Expr | null,
                "outputs": [ Out, ... ] } ]
@@ -47,6 +48,7 @@ Rules that make the program correct on real machines:
 - Opposing contactors (forward/reverse, star/delta) always get an NC interlock of the other contactor.
 - Write each plain coil, timer and counter from exactly one rung; combine conditions with "or", or use set/reset for latches.
 - Sequences: one memory bit per step, advance with set/reset, every step has a way out (STOP resets all steps).
+- Analog sensors: a word tag with "device":"analog" and "max"; scale with integer math that cannot overflow 16 bits (e.g. PCT = RAW / (max/100)), then compare against setpoints with hysteresis.
 - Prefer clear, small rungs over clever ones. 3–40 rungs.
 - Titles and comments in ${language}; each rung "comment" explains in one or two sentences what the rung does and why, for a student.
 

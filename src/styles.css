@@ -428,3 +428,6 @@ input[aria-invalid='true'] { border-color: var(--stop); }
 .modal-pad { padding: 16px 20px 20px; display: grid; gap: 12px; }
 .row.end { justify-content: flex-end; }
 @media (max-width: 520px) { .hide-s { display: none; } }
+.analogs { display: grid; gap: 10px; }
+.analog { display: grid; gap: 2px; font-size: 0.85rem; }
+.analog input[type=range] { padding: 0; min-height: 28px; accent-color: var(--live); border: 0; }

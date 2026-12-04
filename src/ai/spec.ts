@@ -52,6 +52,7 @@ export function specToProject(raw: unknown): ValidationResult {
     if (tags.has(name)) { errors.push(`Tag ${name} is declared twice.`); continue; }
     const tag = newTag(t.kind as TagKind, name, typeof t.comment === 'string' ? t.comment : undefined);
     if (tag.kind === 'input') tag.device = (['pushbutton', 'switch', 'sensor'] as const).find((d) => d === t.device) ?? 'pushbutton';
+    if (tag.kind === 'word' && t.device === 'analog') { tag.device = 'analog'; tag.max = Number((t as { max?: number }).max) > 0 ? Number((t as { max?: number }).max) : 4000; }
     tags.set(name, tag);
   }
   // Undeclared tags: infer their kind from how outputs use them before reading any contact.
@@ -198,7 +199,7 @@ export function projectToSpec(p: Project): LadderSpec {
   return {
     name: p.name,
     description: p.description,
-    tags: p.tags.map((t) => ({ name: t.name, kind: t.kind, ...(t.device ? { device: t.device } : {}), comment: t.comment ?? '' })),
+    tags: p.tags.map((t) => ({ name: t.name, kind: t.kind, ...(t.device ? { device: t.device } : {}), ...(t.max ? { max: t.max } : {}), comment: t.comment ?? '' })),
     rungs: p.rungs.map((r) => ({
       title: r.title,
       comment: r.comment,

@@ -26,7 +26,7 @@ function autoAddress(brand: BrandId, kind: TagKind, i: number, tag: Tag): string
         case 'memory': return `W${Math.floor(i / 16)}.${pad(i % 16, 2)}`;
         case 'timer': return `T${pad(i, 3)}`;
         case 'counter': return `C${pad(i, 3)}`;
-        case 'word': return `D${i}`;
+        case 'word': return `D${i * 2}`; // step 2: * and / write D and D+1
       }
       break;
     case 'fx3':
@@ -37,7 +37,7 @@ function autoAddress(brand: BrandId, kind: TagKind, i: number, tag: Tag): string
         case 'memory': return `M${i}`;
         case 'timer': return `T${i}`;
         case 'counter': return `C${i}`;
-        case 'word': return `D${i}`;
+        case 'word': return `D${i * 2}`;
       }
       break;
     case 'm221':
@@ -64,6 +64,17 @@ export function symbol(name: string): string {
   return s;
 }
 
+/** Analog input channels per brand (built-in or first adapter channel). */
+function analogAddress(brand: BrandId, i: number, tag: Tag): string {
+  switch (brand) {
+    case 'omron': return String(90 + i);            // CP1E-NA / CP1L / CP1H built-in AD: CIO 90, 91…
+    case 'fx3': return `D${8260 + i}`;             // FX3U-4AD-ADP on the first adapter slot
+    case 'fx5': return `SD${6020 + i * 40}`;       // FX5U built-in analog input CH1/CH2
+    case 'm221': return `%IW0.${i}`;               // TM221C built-in analog inputs
+    case 'iec': return symbol(tag.name);
+  }
+}
+
 export type AddressMap = Record<string, string>;
 
 /** Resolve every tag's address for a brand. Manual addresses win; others are packed in order. */
@@ -75,8 +86,14 @@ export function resolveAddresses(p: Project, brand: BrandId): AddressMap {
     if (manual) { out[t.id] = manual; used.add(manual); }
   }
   const next: Record<TagKind, number> = { input: 0, output: 0, memory: 0, timer: 0, counter: 0, word: 0 };
+  let analog = 0;
   for (const t of p.tags) {
     if (out[t.id]) continue;
+    if (t.kind === 'word' && t.device === 'analog' && brand !== 'iec') {
+      const a = analogAddress(brand, analog++, t);
+      out[t.id] = a; used.add(a);
+      continue;
+    }
     if (brand === 'iec') {
       let s = symbol(t.name);
       let k = 2;

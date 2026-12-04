@@ -66,7 +66,7 @@ class Omron(Base):
         if o == 'P_On': return True
         if o == 'P_Off': return False
         if o in self.FLAGS: return self.flags.get(o, False)
-        if re.fullmatch(r'D\d+', o): return self.words.get(o, 0)
+        if re.fullmatch(r'D\d+', o) or re.fullmatch(r'\d+', o): return self.words.get(o, 0)
         return self.bits.get(o, False)
 
     def scan(self, dt):
@@ -140,7 +140,7 @@ class Mitsu(Base):
         if o in ('M8000', 'SM400'): return True
         if re.fullmatch(r'T\d+', o): return self.tim.get(o, {}).get('done', False)
         if re.fullmatch(r'C\d+', o): return self.cnt.get(o, {}).get('done', False)
-        if o.startswith('D'): return self.words.get(o, 0)
+        if o.startswith('D') or o.startswith('SD'): return self.words.get(o, 0)
         return self.bits.get(o, False)
 
     def scan(self, dt):
@@ -363,6 +363,7 @@ def run(emu, trace, brand):
     bad = 0; first = None
     for k, step in enumerate(trace['steps']):
         for n, v in step['inputs'].items(): emu.bits[tags[n]['addr'][brand]] = v
+        for n, v in step.get('analog', {}).items(): emu.words[tags[n]['addr'][brand]] = v
         for _ in range(step['ms'] // DT): emu.scan(DT)
         for n, v in step['outputs'].items():
             a = tags[n]['addr'][brand]

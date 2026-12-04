@@ -28,6 +28,10 @@ export class Ctx {
   constructor(public p: Project, public brand: BrandId, public lang: Lang) {
     this.addr = resolveAddresses(p, brand);
     this.tags = new Map(p.tags.map((t) => [t.id, t]));
+    if (brand !== 'iec' && p.tags.some((t) => t.kind === 'word' && t.device === 'analog')) {
+      this.warn('Input analog memakai alamat channel bawaan (Omron CIO 90/91, FX3U-4AD-ADP D8260, FX5U SD6020, M221 %IW0.x). Sesuaikan alamat dan skala dengan modul analog yang dipakai, dan aktifkan channel-nya di setting PLC.',
+        'Analog inputs use the built-in channel addresses (Omron CIO 90/91, FX3U-4AD-ADP D8260, FX5U SD6020, M221 %IW0.x). Match address and scaling to your analog module and enable the channel in the PLC settings.');
+    }
   }
   L = (id: string, en: string) => (this.lang === 'id' ? id : en);
   warn(id: string, en: string) {

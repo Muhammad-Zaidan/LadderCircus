@@ -1,0 +1,147 @@
+/**
+ * Plant models: tiny physics that close the loop between PLC outputs and sensor inputs,
+ * so a template can run on its own (pump fills the tank → level switch closes, cylinder moves → limit switch).
+ * Plants talk in tag names, which templates keep stable.
+ */
+import { readBit, type SimState } from '../core/simulator';
+import type { Project } from '../core/types';
+
+export interface PlantIO {
+  /** current value of an output/memory/timer bit by tag name */
+  out: (name: string) => boolean;
+  /** inputs the user controls (push buttons) by name */
+  input: (name: string) => boolean;
+}
+
+export interface Plant<S = Record<string, number>> {
+  /** input tag names the plant drives (the simulator panel shows them as automatic) */
+  drives: string[];
+  init(): S;
+  step(s: S, dt: number, io: PlantIO): S;
+  sensors(s: S): { bits: Record<string, boolean>; words: Record<string, number> };
+}
+
+const clamp = (x: number, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const approach = (x: number, target: number, rate: number, dt: number) => (x < target ? Math.min(target, x + rate * dt) : Math.max(target, x - rate * dt));
+
+/* ---- tanks ---- */
+export interface TankS extends Record<string, number> { level: number; drain: number; t: number }
+const tank = (sensors: (l: number) => { bits: Record<string, boolean>; words: Record<string, number> }, drives: string[]): Plant<TankS> => ({
+  drives,
+  init: () => ({ level: 0.15, drain: 0.04, t: 0 }),
+  step: (s, dt, io) => {
+    const fill = io.out('PUMP') ? 0.12 : 0;
+    // consumption varies slowly so the hysteresis is visible
+    const t = s.t + dt;
+    const drain = 0.03 + 0.02 * Math.sin(t / 9);
+    return { t, drain, level: clamp(s.level + (fill - drain) * dt) };
+  },
+  sensors: (s) => sensors(s.level),
+});
+
+/* ---- registry ---- */
+export const PLANTS: Record<string, Plant<any>> = {
+  'tank-level': tank((l) => ({ bits: { LS_LOW: l > 0.25, LS_HIGH: l > 0.85 }, words: {} }), ['LS_LOW', 'LS_HIGH']),
+  'analog-level': tank((l) => ({ bits: {}, words: { LEVEL_RAW: Math.round(l * 4000) } }), ['LEVEL_RAW']),
+
+  temperature: {
+    drives: ['TEMP_RAW'],
+    init: () => ({ temp: 25 }),
+    step: (s, dt, io) => {
+      const heat = io.out('HEATER') ? 6 : 0;
+      const loss = (s.temp - 25) * 0.04;
+      return { temp: Math.max(20, s.temp + (heat - loss) * dt) };
+    },
+    sensors: (s) => ({ bits: {}, words: { TEMP_RAW: Math.round(s.temp * 20) } }),
+  } as Plant<{ temp: number }>,
+
+  mixing: {
+    drives: ['LS_HIGH', 'LS_LOW'],
+    init: () => ({ level: 0, rot: 0 }),
+    step: (s, dt, io) => ({
+      level: clamp(s.level + ((io.out('V_IN') ? 0.15 : 0) - (io.out('V_OUT') ? 0.2 : 0)) * dt),
+      rot: (s.rot + (io.out('MIXER') ? 360 : 0) * dt) % 360,
+    }),
+    sensors: (s) => ({ bits: { LS_HIGH: s.level > 0.9, LS_LOW: s.level > 0.05 }, words: {} }),
+  } as Plant<{ level: number; rot: number }>,
+
+  'conveyor-count': {
+    drives: ['SENSOR'],
+    init: () => ({ pos: 0, items: 0 }),
+    step: (s, dt, io) => ({ ...s, pos: io.out('MOTOR') ? s.pos + 0.25 * dt : s.pos }),
+    // a box every 0.25 belt-units; the sensor sees it for the first 40 % of each pitch
+    sensors: (s) => ({ bits: { SENSOR: ((s.pos % 0.25) / 0.25) > 0.55 && ((s.pos % 0.25) / 0.25) < 0.8 }, words: {} }),
+  } as Plant<{ pos: number; items: number }>,
+
+  filling: {
+    drives: ['BOTTLE'],
+    init: () => ({ pos: 0.1, fill: 0, filled: 0 }),
+    step: (s, dt, io) => {
+      let { pos, fill, filled } = s;
+      if (io.out('CONVEYOR')) pos += 0.12 * dt;
+      // the bottle under the nozzle is the one whose centre is within 0.04 of 0.5 (spacing 0.3)
+      const phase = ((pos % 0.3) + 0.3) % 0.3;
+      const under = Math.abs(phase - 0.15) < 0.035;
+      if (io.out('V_FILL') && under) fill = clamp(fill + 0.5 * dt);
+      if (!under && fill > 0) { filled += 1; fill = 0; }
+      return { pos, fill, filled };
+    },
+    sensors: (s) => {
+      const phase = ((s.pos % 0.3) + 0.3) % 0.3;
+      return { bits: { BOTTLE: Math.abs(phase - 0.15) < 0.035 }, words: {} };
+    },
+  } as Plant<{ pos: number; fill: number; filled: number }>,
+
+  'pick-place': {
+    drives: ['LS_UP', 'LS_DOWN', 'LS_LEFT', 'LS_RIGHT'],
+    init: () => ({ z: 0, x: 0, grip: 0, carried: 0, partAt: 0 }),
+    step: (s, dt, io) => {
+      const z = approach(s.z, io.out('Y_DOWN') ? 1 : 0, 1.6, dt);
+      const x = approach(s.x, io.out('Y_RIGHT') ? 1 : 0, 0.9, dt);
+      const grip = approach(s.grip, io.out('Y_GRIP') ? 1 : 0, 4, dt);
+      let { carried, partAt } = s;
+      // pick when gripper closes at the bottom-left; drop at the bottom-right
+      if (grip > 0.9 && z > 0.95 && x < 0.05 && partAt === 0) { carried = 1; partAt = -1; }
+      if (grip < 0.1 && carried && z > 0.95 && x > 0.95) { carried = 0; partAt = 1; }
+      if (partAt === 1 && x < 0.05 && z < 0.05) partAt = 0; // a new part appears at the pick point
+      return { z, x, grip, carried, partAt };
+    },
+    sensors: (s) => ({ bits: { LS_UP: s.z < 0.03, LS_DOWN: s.z > 0.97, LS_LEFT: s.x < 0.03, LS_RIGHT: s.x > 0.97 }, words: {} }),
+  } as Plant<{ z: number; x: number; grip: number; carried: number; partAt: number }>,
+
+  elevator: {
+    drives: ['LS1', 'LS2', 'LS3'],
+    init: () => ({ y: 0 }),
+    step: (s, dt, io) => {
+      const v = (io.out('MOTOR_UP') ? 0.45 : 0) - (io.out('MOTOR_DOWN') ? 0.45 : 0);
+      return { y: clamp(s.y + v * dt, 0, 2) };
+    },
+    sensors: (s) => ({ bits: { LS1: Math.abs(s.y - 0) < 0.04, LS2: Math.abs(s.y - 1) < 0.04, LS3: Math.abs(s.y - 2) < 0.04 }, words: {} }),
+  } as Plant<{ y: number }>,
+};
+
+export function plantFor(p: Project): Plant<any> | null {
+  const pl = p.templateId ? PLANTS[p.templateId] : undefined;
+  if (!pl) return null;
+  // only use the plant if every tag it drives still exists under the same name
+  const names = new Set(p.tags.map((t) => t.name));
+  return pl.drives.every((d) => names.has(d)) ? pl : null;
+}
+
+/** Map plant sensor names to tag ids for injection into the scan. */
+export function sensorOverrides(p: Project, pl: Plant<any>, ps: unknown) {
+  const byName = new Map(p.tags.map((t) => [t.name, t.id]));
+  const out = pl.sensors(ps as never);
+  const bits: Record<string, boolean> = {}, words: Record<string, number> = {};
+  for (const [n, v] of Object.entries(out.bits)) { const id = byName.get(n); if (id) bits[id] = v; }
+  for (const [n, v] of Object.entries(out.words)) { const id = byName.get(n); if (id) words[id] = v; }
+  return { bits, words };
+}
+
+export function plantIO(p: Project, s: SimState): PlantIO {
+  const byName = new Map(p.tags.map((t) => [t.name, t.id]));
+  return {
+    out: (n) => { const id = byName.get(n); return id ? readBit(s, id) : false; },
+    input: (n) => { const id = byName.get(n); return id ? !!s.bits[id] : false; },
+  };
+}

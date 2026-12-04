@@ -5,14 +5,16 @@
 export type TagKind = 'input' | 'output' | 'memory' | 'timer' | 'counter' | 'word';
 
 /** How an input behaves in the simulator. */
-export type InputDevice = 'pushbutton' | 'switch' | 'sensor';
+export type InputDevice = 'pushbutton' | 'switch' | 'sensor' | 'analog';
 
 export interface Tag {
   id: string;
   name: string;
   kind: TagKind;
   comment?: string;
-  device?: InputDevice; // inputs only
+  device?: InputDevice; // inputs; 'analog' on word tags marks an analog input channel
+  /** analog inputs: full-scale raw value of the channel (e.g. 4000), used by the simulator slider */
+  max?: number;
   /** Manual address per brand. When absent the address is assigned automatically. */
   address?: Partial<Record<BrandId, string>>;
 }

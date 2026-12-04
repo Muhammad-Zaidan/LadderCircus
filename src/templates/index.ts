@@ -2,7 +2,7 @@ import type { Project } from '../core/types';
 import type { Lang } from '../i18n';
 import { B, CMP, CTU, MATH, NC, NO, OR, OUT, P, RST, SET, TON, k, tag } from './dsl';
 
-export type Category = 'motor' | 'process' | 'general';
+export type Category = 'motor' | 'process' | 'general' | 'advanced';
 
 export interface Param {
   key: string;
@@ -387,6 +387,130 @@ export const TEMPLATES: Template[] = [
       b.r([NO(al), OR([NC(acked), NO(ta)], NO(acked))], [OUT(lamp)], b.L('Lampu alarm', 'Alarm lamp'), b.L('Lampu berkedip sebelum ACK, dan menyala tetap setelah ACK.', 'Lamp flashes before ACK and is steady after ACK.'));
       b.r([NO(al), NC(acked)], [OUT(horn)], b.L('Buzzer', 'Buzzer'), b.L('Buzzer bunyi sampai ACK ditekan.', 'Buzzer sounds until ACK is pressed.'));
       return b.project(b.L('Alarm + acknowledge', 'Alarm + acknowledge'), '', 'alarm');
+    },
+  },
+  {
+    id: 'analog-level',
+    category: 'advanced',
+    title: { id: 'Level tangki analog', en: 'Analog tank level' },
+    summary: { id: 'Sensor level 4–20 mA/0–10 V diskalakan ke persen, pompa dengan setpoint dan histeresis, plus alarm.', en: '4–20 mA/0–10 V level sensor scaled to percent, pump with setpoints and hysteresis, plus alarms.' },
+    params: [num('raw', 'Nilai raw penuh sensor', 'Sensor full-scale raw value', 4000, 100, 32000), num('low', 'Pompa ON di bawah (%)', 'Pump ON below (%)', 30, 0, 100), num('high', 'Pompa OFF di atas (%)', 'Pump OFF above (%)', 80, 0, 100)],
+    build: (p, lang) => {
+      const b = new B(lang);
+      const raw = Number(p.raw), lo = Number(p.low), hi = Math.max(Number(p.high), lo + 1);
+      const auto = b.input('AUTO', b.L('Selector auto', 'Auto selector'), 'switch');
+      const lvl = b.analog('LEVEL_RAW', b.L(`Sensor level, raw 0–${raw}`, `Level sensor, raw 0–${raw}`), raw);
+      const pct = b.word('LEVEL_PCT', b.L('Level dalam persen', 'Level in percent'));
+      const pump = b.output('PUMP', b.L('Pompa pengisi', 'Fill pump'));
+      const hAlarm = b.output('H_HIGH', b.L('Alarm level sangat tinggi', 'High-high level alarm'));
+      const lAlarm = b.output('H_LOW', b.L('Alarm level sangat rendah', 'Low-low level alarm'));
+      const div = Math.max(1, Math.round(raw / 100));
+      b.r([], [MATH('DIV', pct, tag(lvl), k(div))], b.L('Skala ke persen', 'Scale to percent'),
+        b.L(`Nilai raw dibagi ${div} sehingga 0–${raw} menjadi 0–100 %. Pembagian dipilih supaya tidak pernah melewati batas 16 bit.`, `The raw value is divided by ${div} so 0–${raw} becomes 0–100 %. Division is used so the math never overflows 16 bits.`));
+      b.r([NO(auto), OR(CMP(tag(pct), '<', k(lo)), NO(pump)), CMP(tag(pct), '<', k(hi))], [OUT(pump)], b.L('Pompa dengan histeresis', 'Pump with hysteresis'),
+        b.L(`Pompa mulai saat level di bawah ${lo} % dan mengunci dirinya sampai level mencapai ${hi} %. Jarak antara dua setpoint mencegah pompa hidup-mati terus.`, `The pump starts below ${lo} % and holds itself until the level reaches ${hi} %. The gap between the setpoints stops the pump from cycling.`));
+      b.r([CMP(tag(pct), '>=', k(Math.min(100, hi + 10)))], [OUT(hAlarm)], b.L('Alarm tinggi', 'High alarm'), b.L(`Alarm saat level ≥ ${Math.min(100, hi + 10)} % (luapan).`, `Alarm when level ≥ ${Math.min(100, hi + 10)} % (overflow).`));
+      b.r([CMP(tag(pct), '<=', k(Math.max(0, lo - 20)))], [OUT(lAlarm)], b.L('Alarm rendah', 'Low alarm'), b.L(`Alarm saat level ≤ ${Math.max(0, lo - 20)} % (pompa hisap bisa kering).`, `Alarm when level ≤ ${Math.max(0, lo - 20)} % (suction pump may run dry).`));
+      return b.project(b.L('Level tangki analog', 'Analog tank level'), '', 'analog-level');
+    },
+  },
+  {
+    id: 'temperature',
+    category: 'advanced',
+    title: { id: 'Kontrol suhu on/off', en: 'On/off temperature control' },
+    summary: { id: 'Sensor suhu analog, heater dengan setpoint dan histeresis, alarm suhu lebih.', en: 'Analog temperature sensor, heater with setpoint and hysteresis, over-temperature alarm.' },
+    params: [num('sp', 'Setpoint (°C)', 'Setpoint (°C)', 60, 0, 300), num('hyst', 'Histeresis (°C)', 'Hysteresis (°C)', 2, 1, 20), num('range', 'Range sensor maks (°C)', 'Sensor range max (°C)', 200, 50, 1000)],
+    build: (p, lang) => {
+      const b = new B(lang);
+      const sp = Number(p.sp), h = Number(p.hyst), range = Number(p.range);
+      const raw = 4000;
+      const run = b.input('RUN', b.L('Saklar heater on', 'Heater on switch'), 'switch');
+      const tr = b.analog('TEMP_RAW', b.L(`Sensor suhu, raw 0–${raw} = 0–${range} °C`, `Temperature sensor, raw 0–${raw} = 0–${range} °C`), raw);
+      const tc = b.word('TEMP_C', b.L('Suhu dalam °C', 'Temperature in °C'));
+      const heater = b.output('HEATER', b.L('Kontaktor/SSR heater', 'Heater contactor/SSR'));
+      const over = b.output('H_OVERTEMP', b.L('Alarm suhu lebih', 'Over-temperature alarm'));
+      const per = Math.max(1, Math.round(raw / range));
+      b.r([], [MATH('DIV', tc, tag(tr), k(per))], b.L('Skala ke °C', 'Scale to °C'),
+        b.L(`Raw dibagi ${per} untuk mendapat °C (range 0–${range} °C pada 0–${raw}).`, `Raw is divided by ${per} to get °C (range 0–${range} °C over 0–${raw}).`));
+      b.r([NO(run), NC(over), OR(CMP(tag(tc), '<', k(sp - h)), [NO(heater), CMP(tag(tc), '<', k(sp + h))])], [OUT(heater)], b.L('Heater on/off', 'Heater on/off'),
+        b.L(`Heater hidup di bawah ${sp - h} °C dan tetap hidup sampai ${sp + h} °C, lalu mati sampai suhu turun lagi. Alarm suhu lebih mematikan heater.`, `Heater turns on below ${sp - h} °C and stays on up to ${sp + h} °C, then off until it cools down. Over-temperature switches it off.`));
+      b.r([CMP(tag(tc), '>=', k(sp + 15))], [OUT(over)], b.L('Suhu lebih', 'Over-temperature'), b.L(`Alarm saat suhu ≥ ${sp + 15} °C.`, `Alarm at ≥ ${sp + 15} °C.`));
+      return b.project(b.L('Kontrol suhu', 'Temperature control'), '', 'temperature');
+    },
+  },
+  {
+    id: 'pick-place',
+    category: 'advanced',
+    title: { id: 'Pick & place pneumatik', en: 'Pneumatic pick & place' },
+    summary: { id: 'Silinder naik-turun, gripper, dan silinder geser dengan 8 langkah sekuensial dan limit switch.', en: 'Lift cylinder, gripper and slide cylinder in an 8-step sequence driven by limit switches.' },
+    params: [sec('grip', 'Waktu jepit/lepas', 'Grip/release time', 1, 0.2, 10)],
+    build: (p, lang) => {
+      const b = new B(lang);
+      const start = b.input('START', b.L('Mulai satu siklus', 'Start one cycle'));
+      const stop = b.input('STOP', b.L('Hentikan & batalkan', 'Stop & abort'));
+      const up = b.input('LS_UP', b.L('Silinder Z di atas', 'Z cylinder up'), 'switch');
+      const down = b.input('LS_DOWN', b.L('Silinder Z di bawah', 'Z cylinder down'), 'switch');
+      const left = b.input('LS_LEFT', b.L('Silinder X di kiri (ambil)', 'X cylinder left (pick)'), 'switch');
+      const right = b.input('LS_RIGHT', b.L('Silinder X di kanan (taruh)', 'X cylinder right (place)'), 'switch');
+      const S = Array.from({ length: 8 }, (_, i) => b.mem(`S${i + 1}`, [
+        b.L('Turun ambil', 'Down to pick'), b.L('Jepit', 'Grip'), b.L('Naik', 'Up'), b.L('Geser ke kanan', 'Slide right'),
+        b.L('Turun taruh', 'Down to place'), b.L('Lepas', 'Release'), b.L('Naik', 'Up'), b.L('Kembali ke kiri', 'Back left')][i]));
+      const tg = b.timer('T_GRIP', b.L('Waktu jepit', 'Grip time'));
+      const tr = b.timer('T_REL', b.L('Waktu lepas', 'Release time'));
+      const yDown = b.output('Y_DOWN', b.L('Solenoid silinder Z turun', 'Z cylinder down solenoid'));
+      const yGrip = b.output('Y_GRIP', b.L('Solenoid gripper', 'Gripper solenoid'));
+      const yRight = b.output('Y_RIGHT', b.L('Solenoid silinder X ke kanan', 'X cylinder right solenoid'));
+      const g = ms(p.grip);
+      const idle = S.map((x) => NC(x));
+      b.r([P(start), NO(up), NO(left), ...idle], [SET(S[0])], b.L('Mulai', 'Start'), b.L('START hanya berlaku di posisi awal (atas-kiri) dan saat tidak ada langkah aktif.', 'START only works at the home position (up-left) with no step active.'));
+      const step = (from: number, cond: ReturnType<typeof NO>, id: string, en: string) =>
+        b.r([NO(S[from]), cond], [SET(S[from + 1]), RST(S[from])], b.L(`Langkah ${from + 1} → ${from + 2}`, `Step ${from + 1} → ${from + 2}`), b.L(id, en));
+      step(0, NO(down), 'Saat sudah di bawah, mulai menjepit.', 'Once down, start gripping.');
+      b.r([NO(S[1])], [TON(tg, g)], b.L('Timer jepit', 'Grip timer'), b.L('Beri waktu gripper menutup penuh.', 'Give the gripper time to close fully.'));
+      step(1, NO(tg), 'Setelah waktu jepit, naik.', 'After the grip time, go up.');
+      step(2, NO(up), 'Sudah di atas, geser ke kanan.', 'Up, slide right.');
+      step(3, NO(right), 'Sudah di kanan, turun.', 'At the right, go down.');
+      step(4, NO(down), 'Sudah di bawah, lepas.', 'Down, release.');
+      b.r([NO(S[5])], [TON(tr, g)], b.L('Timer lepas', 'Release timer'), b.L('Beri waktu gripper membuka.', 'Give the gripper time to open.'));
+      step(5, NO(tr), 'Setelah lepas, naik.', 'After releasing, go up.');
+      step(6, NO(up), 'Sudah di atas, kembali ke kiri.', 'Up, go back left.');
+      b.r([NO(S[7]), NO(left)], [RST(S[7])], b.L('Siklus selesai', 'Cycle done'), b.L('Kembali di posisi awal, siklus selesai.', 'Back home, cycle done.'));
+      b.r([NO(stop)], S.map((x) => RST(x)), b.L('Stop', 'Stop'), b.L('STOP membatalkan semua langkah; silinder kembali ke posisi aman (atas, gripper terbuka).', 'STOP cancels every step; cylinders return to safe position (up, gripper open).'));
+      b.r([OR(NO(S[0]), NO(S[1]), NO(S[4]), NO(S[5]))], [OUT(yDown)], b.L('Silinder Z turun', 'Z down'), b.L('Turun di langkah 1 dan 5, dan tetap di bawah selama menjepit (2) dan melepas (6).', 'Down in steps 1 and 5, and held down while gripping (2) and releasing (6).'));
+      b.r([OR(NO(S[1]), NO(S[2]), NO(S[3]), NO(S[4]))], [OUT(yGrip)], b.L('Gripper', 'Gripper'), b.L('Gripper menjepit dari langkah 2 sampai benda ditaruh di langkah 5.', 'Gripper holds from step 2 until the part is placed in step 5.'));
+      b.r([OR(NO(S[3]), NO(S[4]), NO(S[5]), NO(S[6]))], [OUT(yRight)], b.L('Silinder X ke kanan', 'X right'), b.L('Silinder X di kanan dari langkah 4 sampai 7, lalu kembali di langkah 8.', 'X stays right from step 4 to 7 and returns in step 8.'));
+      return b.project(b.L('Pick & place pneumatik', 'Pneumatic pick & place'), '', 'pick-place');
+    },
+  },
+  {
+    id: 'elevator',
+    category: 'advanced',
+    title: { id: 'Lift 3 lantai', en: '3-floor elevator' },
+    summary: { id: 'Tombol panggil tiap lantai, sensor posisi, motor naik/turun dengan interlock, lampu panggilan.', en: 'Call button per floor, position sensors, up/down motor with interlock, call lamps.' },
+    params: [],
+    build: (_p, lang) => {
+      const b = new B(lang);
+      const call = [1, 2, 3].map((n) => b.input(`CALL${n}`, b.L(`Tombol panggil lantai ${n}`, `Floor ${n} call button`)));
+      const ls = [1, 2, 3].map((n) => b.input(`LS${n}`, b.L(`Sensor kabin di lantai ${n}`, `Car at floor ${n} sensor`), 'switch'));
+      const stop = b.input('ESTOP', b.L('Emergency stop', 'Emergency stop'), 'switch');
+      const req = [1, 2, 3].map((n) => b.mem(`REQ${n}`, b.L(`Ada panggilan ke lantai ${n}`, `Call pending for floor ${n}`)));
+      const pos = [1, 2, 3].map((n) => b.mem(`POS${n}`, b.L(`Posisi terakhir lantai ${n}`, `Last position floor ${n}`)));
+      const up = b.output('MOTOR_UP', b.L('Kontaktor motor naik', 'Motor up contactor'));
+      const dn = b.output('MOTOR_DOWN', b.L('Kontaktor motor turun', 'Motor down contactor'));
+      const lamps = [1, 2, 3].map((n) => b.output(`H_CALL${n}`, b.L(`Lampu panggilan lantai ${n}`, `Floor ${n} call lamp`)));
+      for (let i = 0; i < 3; i++) {
+        b.r([P(call[i]), NC(ls[i])], [SET(req[i])], b.L(`Panggil lantai ${i + 1}`, `Call floor ${i + 1}`), b.L('Tombol panggil menyimpan permintaan, kecuali kabin sudah di lantai itu.', 'A call button stores the request unless the car is already there.'));
+      }
+      for (let i = 0; i < 3; i++) {
+        b.r([NO(ls[i])], [SET(pos[i]), ...pos.filter((_, j) => j !== i).map((x) => RST(x)), RST(req[i])], b.L(`Tiba di lantai ${i + 1}`, `Arrived at floor ${i + 1}`),
+          b.L('Sensor lantai mengingat posisi kabin dan menghapus panggilan lantai itu.', 'The floor sensor remembers the car position and clears that floor\'s call.'));
+      }
+      b.r([OR([NO(req[1]), NO(pos[0])], [NO(req[2]), OR(NO(pos[0]), NO(pos[1]))]), NC(dn), NC(stop)], [OUT(up)], b.L('Motor naik', 'Motor up'),
+        b.L('Naik jika ada panggilan di atas posisi kabin. NC MOTOR_DOWN adalah interlock, dan emergency stop memutus semua.', 'Go up when a call is above the car. NC MOTOR_DOWN is the interlock; emergency stop cuts everything.'));
+      b.r([OR([NO(req[1]), NO(pos[2])], [NO(req[0]), OR(NO(pos[1]), NO(pos[2]))]), NC(up), NC(stop)], [OUT(dn)], b.L('Motor turun', 'Motor down'),
+        b.L('Turun jika ada panggilan di bawah posisi kabin, dengan interlock ke motor naik.', 'Go down when a call is below the car, interlocked with motor up.'));
+      for (let i = 0; i < 3; i++) b.r([NO(req[i])], [OUT(lamps[i])], b.L(`Lampu panggil ${i + 1}`, `Call lamp ${i + 1}`), b.L('Lampu menyala selama panggilan belum dilayani.', 'Lamp is on until the call is served.'));
+      return b.project(b.L('Lift 3 lantai', '3-floor elevator'), '', 'elevator');
     },
   },
 ];

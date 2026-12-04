@@ -185,7 +185,7 @@ export function Editor({ lang, hist, brand, onBrand, onHome, onLang }: Props) {
   const exportPanel = <ExportPanel lang={lang} project={project} brand={brand} onBrand={onBrand} />;
   const simPanel = (compact: boolean) => (
     <SimPanel lang={lang} project={project} addr={addr} sim={sim.state} onInput={sim.setInput} paused={sim.paused} onPause={sim.setPaused}
-      speed={sim.speed} onSpeed={sim.setSpeed} onReset={sim.reset} compact={compact} />
+      speed={sim.speed} onSpeed={sim.setSpeed} onReset={sim.reset} onAnalog={sim.setWord} compact={compact} />
   );
 
   const dragStart = (pl: DropPayload) => (e: DragEvent) => {

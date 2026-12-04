@@ -81,8 +81,10 @@ function writeTrace(p: ReturnType<(typeof TEMPLATES)[number]['build']>, file: st
     const r = rng(42 + t.id.length);
     const ins = p.tags.filter((x) => x.kind === 'input');
     const watch = p.tags.filter((x) => x.kind === 'output' || x.kind === 'memory');
+    const analogs = p.tags.filter((x) => x.kind === 'word' && x.device === 'analog');
+    const curW: Record<string, number> = {};
     let s = scan(p, initialState(p), 0);
-    const steps: { inputs: Record<string, boolean>; outputs: Record<string, boolean>; words: Record<string, number> }[] = [];
+    const steps: { inputs: Record<string, boolean>; analog: Record<string, number>; outputs: Record<string, boolean>; words: Record<string, number> }[] = [];
     const cur: Record<string, boolean> = {};
     for (let k = 0; k < 400; k++) {
       for (const x of ins) {
@@ -90,12 +92,14 @@ function writeTrace(p: ReturnType<(typeof TEMPLATES)[number]['build']>, file: st
         if (momentary) cur[x.id] = r() < 0.15;
         else if (r() < 0.08) cur[x.id] = !cur[x.id];
       }
+      for (const x of analogs) if (r() < 0.3) curW[x.id] = Math.floor(r() * ((x.max ?? 4000) + 1));
       const stepMs = r() < 0.7 ? 50 : 1500;
-      for (let ms = 0; ms < stepMs; ms += 10) s = scan(p, { ...s, bits: { ...s.bits, ...cur } }, 10);
+      for (let ms = 0; ms < stepMs; ms += 10) s = scan(p, { ...s, bits: { ...s.bits, ...cur }, words: { ...s.words, ...curW } }, 10);
       steps.push({
         inputs: Object.fromEntries(ins.map((x) => [x.name, !!cur[x.id]])),
+        analog: Object.fromEntries(analogs.map((x) => [x.name, curW[x.id] ?? 0])),
         outputs: Object.fromEntries(watch.map((x) => [x.name, readBit(s, x.id)])),
-        words: Object.fromEntries(p.tags.filter((x) => x.kind === 'word').map((x) => [x.name, s.words[x.id] ?? 0])),
+        words: Object.fromEntries(p.tags.filter((x) => x.kind === 'word' && x.device !== 'analog').map((x) => [x.name, s.words[x.id] ?? 0])),
       });
       (steps[steps.length - 1] as Record<string, unknown>).ms = stepMs;
     }
