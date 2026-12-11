@@ -1,7 +1,7 @@
 import type { Lang } from '../i18n';
 
 const S = {
-  appName: { id: 'Rangkai', en: 'Rangkai' },
+  appName: { id: 'LadderCircus', en: 'LadderCircus' },
   tagline: { id: 'Ladder itu mudah, kalau logikanya sampai.', en: 'Ladder is easy once the logic clicks.' },
   heroBody: {
     id: 'Tulis kebutuhan mesinmu, pilih template yang sudah teruji, atau gambar sendiri. Jalankan simulasinya di browser, lalu buka hasilnya di CX-Programmer, GX Works, atau Machine Expert.',

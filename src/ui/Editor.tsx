@@ -174,7 +174,7 @@ export function Editor({ lang, hist, brand, onBrand, onHome, onLang }: Props) {
       if (p.version !== 1 || !Array.isArray(p.rungs) || !Array.isArray(p.tags)) throw new Error('bad');
       replace(p);
     } catch {
-      alert(lang === 'id' ? 'File tidak bisa dibuka. Pilih file .rangkai.json atau PLCopen XML (OpenPLC, Beremiz, CODESYS).' : 'That file could not be opened. Choose a .rangkai.json or a PLCopen XML file (OpenPLC, Beremiz, CODESYS).');
+      alert(lang === 'id' ? 'File tidak bisa dibuka. Pilih file .laddercircus.json atau PLCopen XML (OpenPLC, Beremiz, CODESYS).' : 'That file could not be opened. Choose a .laddercircus.json or a PLCopen XML file (OpenPLC, Beremiz, CODESYS).');
     }
   };
 
@@ -329,7 +329,7 @@ export function Editor({ lang, hist, brand, onBrand, onHome, onLang }: Props) {
   const topbar = (
     <header className="topbar">
       <button type="button" className="brand-btn" onClick={onHome} aria-label={L('home')}>
-        <Logo /><span className="brand-name">Rangkai</span>
+        <Logo /><span className="brand-name">LadderCircus</span>
       </button>
       <input className="pname" value={project.name} aria-label={L('projectName')} onChange={(e) => update((p) => ({ ...p, name: e.target.value }), 'pname')} />
       <div className="seg mode" role="radiogroup" aria-label="Mode">
@@ -346,7 +346,7 @@ export function Editor({ lang, hist, brand, onBrand, onHome, onLang }: Props) {
         <details className="menu">
           <summary aria-label={L('more')}>⋯</summary>
           <div className="menu-pop">
-            <button type="button" onClick={() => download(`${slug(project.name)}.rangkai.json`, JSON.stringify(project, null, 2), 'application/json')}>{L('saveFile')}</button>
+            <button type="button" onClick={() => download(`${slug(project.name)}.laddercircus.json`, JSON.stringify(project, null, 2), 'application/json')}>{L('saveFile')}</button>
             <button type="button" onClick={() => fileRef.current?.click()}>{L('openFile')}</button>
             <div className="menu-sep" />
             <button type="button" onClick={() => setZoom((z) => Math.min(1.6, +(z + 0.15).toFixed(2)))}>{L('zoomIn')}</button>

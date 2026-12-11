@@ -2,13 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Lang } from '../i18n';
 import type { BrandId, Project } from '../core/types';
 
-const KEY_PROJECT = 'rangkai.project.v1';
-const KEY_LANG = 'rangkai.lang';
-const KEY_BRAND = 'rangkai.brand';
+const KEY_PROJECT = 'laddercircus.project.v1';
+const KEY_LANG = 'laddercircus.lang';
+const KEY_BRAND = 'laddercircus.brand';
 
 export function load<T>(key: string, fallback: T): T {
   try {
-    const raw = localStorage.getItem(key);
+    // data saved before the rename to LadderCircus lives under the old "rangkai." keys
+    const raw = localStorage.getItem(key) ?? (key.startsWith('laddercircus.') ? localStorage.getItem(`rangkai.${key.slice(13)}`) : null);
     return raw ? (JSON.parse(raw) as T) : fallback;
   } catch {
     return fallback;

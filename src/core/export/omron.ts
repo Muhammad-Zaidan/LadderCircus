@@ -135,7 +135,7 @@ export function buildCxt(p: Project, c: Ctx, rungs: OmronRung[]): string {
   const vars = p.tags.map((t) => `${sym(t.name)},${c.a(t.id)},${cxtType(t.kind)},,${cxtField(t.comment ?? '')};`);
   const now = new Date();
   const stamp = `${now.getDate()} ${now.getMonth() + 1} ${now.getFullYear()} ${now.getHours()} ${now.getMinutes()} ${now.getSeconds()}`;
-  const name = cxtStr(p.name) || 'Rangkai';
+  const name = cxtStr(p.name) || 'LadderCircus';
 
   const rung = (r: OmronRung, i: number) => [
     `      R[${i}]:=`,

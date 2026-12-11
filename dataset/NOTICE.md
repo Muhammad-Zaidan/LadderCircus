@@ -2,7 +2,7 @@
 
 Sebagian entri dataset (`source: "imported"`) didasarkan pada program atau soal dari proyek open-source berlisensi permisif.
 Setiap baris JSONL membawa field `origin` (proyek, URL, lisensi, hak cipta, dan catatan perubahan).
-Program ladder di dataset ini ditulis ulang dalam model Rangkai dan diuji dengan simulator; bila aslinya cacat, perbaikannya dicatat di `origin.note`.
+Program ladder di dataset ini ditulis ulang dalam model LadderCircus dan diuji dengan simulator; bila aslinya cacat, perbaikannya dicatat di `origin.note`.
 
 Some entries (`source: "imported"`) are based on programs or tasks from permissively licensed open-source projects.
 Each JSONL row carries an `origin` field (project, URL, license, copyright, and a note on what changed).

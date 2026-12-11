@@ -8,7 +8,7 @@ const FREE_ENDPOINT: string = (import.meta.env?.VITE_AI_ENDPOINT as string | und
 import { usePersisted } from './store';
 
 export const useAiSettings = () =>
-  usePersisted<AiSettings>('rangkai.ai', { provider: FREE_ENDPOINT ? 'free' : 'gemini' });
+  usePersisted<AiSettings>('laddercircus.ai', { provider: FREE_ENDPOINT ? 'free' : 'gemini' });
 
 const T = {
   id: {

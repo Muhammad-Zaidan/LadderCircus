@@ -73,7 +73,7 @@ const trunc = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + '…
 const fmtSec = (ms: number) => `${(ms / 1000).toFixed(ms % 1000 === 0 ? 0 : ms % 100 === 0 ? 1 : 2)} s`;
 
 export interface DropPayload { kind: 'leaf' | 'output'; value: string }
-export const DND_MIME = 'application/x-rangkai';
+export const DND_MIME = 'application/x-laddercircus';
 
 interface Props {
   rung: Rung;

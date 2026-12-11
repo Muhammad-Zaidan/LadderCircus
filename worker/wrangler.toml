@@ -1,4 +1,4 @@
-name = "rangkai-ai"
+name = "laddercircus-ai"
 main = "src/index.ts"
 compatibility_date = "2026-11-01"
 

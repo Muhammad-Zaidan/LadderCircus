@@ -143,7 +143,7 @@ export const plcopenTarget: ExportTarget = {
     const now = new Date().toISOString().replace(/\.\d+Z$/, '');
     const xml = `<?xml version="1.0" encoding="utf-8"?>
 <project xmlns="http://www.plcopen.org/xml/tc6_0201">
-  <fileHeader companyName="" productName="Rangkai" productVersion="0.1" creationDateTime="${now}"/>
+  <fileHeader companyName="" productName="LadderCircus" productVersion="0.1" creationDateTime="${now}"/>
   <contentHeader name="${xmlEscape(p.name)}" modificationDateTime="${now}">
     <coordinateInfo>
       <fbd><scaling x="1" y="1"/></fbd>

@@ -1,6 +1,4 @@
-# Rangkai: ladder PLC dari prompt, template, editor, dan simulasi
-
-> Nama sementara. Proyek ini akan dipindah ke repo sendiri.
+# LadderCircus: ladder PLC dari prompt, template, editor, dan simulasi
 
 Web app untuk membuat program ladder PLC: tulis kebutuhan mesin (AI), pilih template parametrik, atau gambar sendiri. Jalankan simulasi dengan animasi mesin, lalu buka hasilnya di software PLC. Semuanya berjalan di browser (situs statis). Satu-satunya server opsional adalah proxy AI gratis (Cloudflare Worker).
 

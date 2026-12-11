@@ -1,11 +1,11 @@
 /**
- * Rangkai free AI proxy (Cloudflare Workers free plan).
+ * LadderCircus free AI proxy (Cloudflare Workers free plan).
  * Keeps the Gemini key on the server, limits each visitor to DAILY_LIMIT generations per day (KV),
  * and only answers the site's own origin.
  */
 export interface Env {
   GEMINI_API_KEY: string;           // secret: wrangler secret put GEMINI_API_KEY
-  ALLOWED_ORIGINS: string;          // comma-separated, e.g. "https://rangkai.pages.dev,http://localhost:5173"
+  ALLOWED_ORIGINS: string;          // comma-separated, e.g. "https://laddercircus.pages.dev,http://localhost:5173"
   DAILY_LIMIT?: string;             // default 20
   GEMINI_MODEL?: string;            // default gemini-2.5-flash
   QUOTA: KVNamespace;

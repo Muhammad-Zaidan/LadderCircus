@@ -21,7 +21,7 @@ export default function App() {
   }, []);
   useEffect(() => { document.documentElement.lang = lang; }, [lang]);
   useEffect(() => {
-    document.title = view === 'editor' ? `${hist.project.name} – Rangkai` : 'Rangkai: ladder PLC dari template dan simulasi';
+    document.title = view === 'editor' ? `${hist.project.name} – LadderCircus` : 'LadderCircus: ladder PLC dari template dan simulasi';
   }, [view, hist.project.name]);
 
   const go = (v: 'home' | 'editor') => { location.hash = v === 'editor' ? '#/editor' : '#/'; window.scrollTo(0, 0); };

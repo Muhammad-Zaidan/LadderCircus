@@ -1,4 +1,4 @@
-# Dataset Rangkai: prompt → program ladder terverifikasi
+# Dataset LadderCircus: prompt → program ladder terverifikasi
 
 Bahan belajar untuk AI pembuat ladder. Setiap program di sini **terbukti benar**:
 

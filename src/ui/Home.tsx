@@ -30,7 +30,7 @@ export function Home({ lang, onLang, hasProject, onContinue, onBlank, onOpen }: 
   return (
     <div className="app home">
       <header className="topbar home-top">
-        <a className="brand-btn" href="#/"><Logo /><span className="brand-name">Rangkai</span></a>
+        <a className="brand-btn" href="#/"><Logo /><span className="brand-name">LadderCircus</span></a>
         <div className="tb-right">
           <div className="seg sm" role="radiogroup" aria-label="Language">
             <button type="button" role="radio" aria-checked={lang === 'id'} className={lang === 'id' ? 'on' : ''} onClick={() => onLang('id')}>ID</button>
