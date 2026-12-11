@@ -50,6 +50,14 @@ npm run build           # situs statis di dist/
 
 Proxy AI gratis: lihat `worker/README.md`. Saat build, isi `VITE_AI_ENDPOINT` dengan URL worker.
 
+## Deploy ke Vercel
+
+Konfigurasi sudah ada di `vercel.json` (Vite, output `dist/`, cache aset). Routing memakai hash (`#/editor`), jadi tidak perlu aturan rewrite.
+
+1. Buka https://vercel.com/new, pilih **Import** pada repo `LadderCircus`, lalu **Deploy**. Pengaturan build terisi otomatis.
+2. Setiap push ke `main` akan ter-deploy otomatis; branch lain mendapat preview URL.
+3. (Opsional) Setelah proxy AI gratis di-deploy, isi Environment Variable `VITE_AI_ENDPOINT` dengan URL worker, lalu redeploy. Tambahkan domain Vercel ke `ALLOWED_ORIGINS` di worker. Tanpa variabel ini, AI tetap bisa dipakai dengan API key sendiri (Gemini/Claude).
+
 ## Struktur
 
 ```
