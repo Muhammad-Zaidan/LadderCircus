@@ -22,6 +22,13 @@ import { t, type Key } from './strings';
 import { useSimulation } from './useSimulation';
 import { slug } from '../core/export/common';
 
+/** Grow a textarea to fit its text, so a rung comment is never cut off. */
+const autoGrow = (el: HTMLTextAreaElement | null) => {
+  if (!el) return;
+  el.style.height = 'auto';
+  el.style.height = `${el.scrollHeight + 2}px`;
+};
+
 type Hist = ReturnType<typeof useProjectHistory>;
 type Tab = 'props' | 'io' | 'explain' | 'export';
 type MobileView = 'ladder' | 'io' | 'explain' | 'export';
@@ -313,8 +320,8 @@ export function Editor({ lang, hist, brand, onBrand, onHome, onLang }: Props) {
           </div>
           {r.comment && (mode === 'sim' || activeRung !== r.id) && <p className="rcomment">{r.comment}</p>}
           {mode === 'edit' && activeRung === r.id && (
-            <textarea className="rcomment-edit" rows={2} placeholder={L('comment')} aria-label={L('comment')} value={r.comment ?? ''}
-              onClick={(e) => e.stopPropagation()} onChange={(e) => update((p) => patchRung(p, r.id, { comment: e.target.value }), `rc:${r.id}`)} />
+            <textarea className="rcomment-edit" rows={2} placeholder={L('comment')} aria-label={L('comment')} value={r.comment ?? ''} ref={autoGrow}
+              onClick={(e) => e.stopPropagation()} onChange={(e) => { autoGrow(e.target); update((p) => patchRung(p, r.id, { comment: e.target.value }), `rc:${r.id}`); }} />
           )}
         </article>
       ))}

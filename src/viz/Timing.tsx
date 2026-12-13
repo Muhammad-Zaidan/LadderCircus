@@ -23,7 +23,7 @@ export function Timing({ lang, project, history, now }: { lang: Lang; project: P
         return (
           <g key={i}>
             <line x1={x(t)} y1={4} x2={x(t)} y2={H - 18} className="tgrid" />
-            <text x={x(t)} y={H - 4} className="tt">{(t / 1000).toFixed(0)} s</text>
+            <text x={x(t)} y={H - 4} className="tt" style={i === 4 ? { textAnchor: 'end' } : undefined}>{(t / 1000).toFixed(0)} s</text>
           </g>
         );
       })}

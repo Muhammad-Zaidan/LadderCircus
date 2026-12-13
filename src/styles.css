@@ -144,7 +144,7 @@ textarea { resize: vertical; }
 .rung-actions .icon { min-width: 32px; min-height: 32px; font-size: 0.95rem; }
 .rung-scroll { overflow-x: auto; overflow-y: hidden; padding: 0 4px; -webkit-overflow-scrolling: touch; }
 .rcomment { padding: 0 14px 12px; color: var(--ink-2); font-size: 0.9rem; max-width: 78ch; }
-.rcomment-edit { display: block; margin: 0 12px 12px; width: calc(100% - 24px); font-size: 0.9rem; }
+.rcomment-edit { display: block; margin: 0 12px 12px; width: calc(100% - 24px); font-size: 0.9rem; overflow: hidden; }
 .addrung { justify-self: start; border-style: dashed; background: transparent; color: var(--ink-2); padding: 10px 16px; }
 
 /* ---------- ladder svg ---------- */
@@ -327,6 +327,7 @@ textarea { resize: vertical; }
 .modal { background: var(--surface); border-radius: 12px; width: min(980px, 100%); max-height: calc(100dvh - 32px); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
 .modal-h { display: flex; justify-content: space-between; gap: 12px; padding: 20px 20px 12px; border-bottom: 1px solid var(--rule); }
 .modal-h h2 { font-size: 1.5rem; margin: 2px 0 4px; }
+.modal-h > .icon { align-self: flex-start; flex: none; }
 .modal-body { display: grid; grid-template-columns: 260px minmax(0, 1fr); overflow: auto; }
 .params { padding: 18px 20px; border-right: 1px solid var(--rule); }
 .params h3 { margin-bottom: 12px; }
@@ -341,7 +342,9 @@ textarea { resize: vertical; }
 .editor.mobile { min-height: 100dvh; }
 .mobile .topbar { gap: 6px; padding: 0 8px; }
 .mobile .brand-name, .mobile .hide-m { display: none; }
-.mobile .pname { max-width: none; flex: 1; padding: 4px 6px; }
+/* phone: the project name gets its own row instead of being squeezed to two letters */
+.mobile .topbar { flex-wrap: wrap; height: auto; min-height: 56px; row-gap: 0; padding: 6px 8px 4px; }
+.mobile .pname { max-width: none; order: 9; flex: 1 0 100%; min-height: 30px; padding: 2px 6px; font-size: 0.92rem; }
 .mobile .seg.mode button { padding: 4px 8px; }
 .m-main { padding-bottom: 210px; }
 .mode-sim .m-main { padding-bottom: 46vh; }
@@ -354,7 +357,9 @@ textarea { resize: vertical; }
 .m-palette .palette { padding: 10px 10px 12px; gap: 8px; grid-auto-flow: row; }
 .m-palette .pal-group { grid-template-columns: auto 1fr; align-items: center; gap: 8px; }
 .m-palette .pal-l { min-width: 56px; font-size: 0.75rem; }
-.m-palette .pal-items { display: flex; overflow-x: auto; gap: 6px; padding-bottom: 2px; }
+.m-palette .pal-items { display: flex; overflow-x: auto; gap: 6px; padding: 0 24px 2px 0; scroll-padding-right: 24px;
+  /* fade at the right edge shows the row scrolls sideways */
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
 .m-palette .tool { min-height: 44px; min-width: 76px; padding: 4px 8px; flex-shrink: 0; font-size: 0.78rem; }
 .m-sim { max-height: 44vh; overflow: auto; }
 .m-sim .sim { padding: 10px 12px; gap: 12px; }
@@ -487,6 +492,7 @@ input[aria-invalid='true'] { border-color: var(--stop); }
 .now-card p { color: var(--ink-2); font-size: 0.92rem; }
 .events { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: 190px; overflow: auto; font-size: 0.86rem; }
 .events li { display: grid; grid-template-columns: 56px 1fr; gap: 8px; align-items: baseline; }
+.events li.empty { display: block; }
 .et { font: 0.75rem var(--mono); color: var(--ink-3); }
 .ev.in { color: var(--sel); font-weight: 600; } .ev.linklike { padding: 2px 4px; display: inline; }
 .rungcard.story-focus { border-color: var(--live); box-shadow: 0 0 0 3px var(--live-soft); }

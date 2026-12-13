@@ -104,7 +104,7 @@ export function Story({ lang, project, events, now, onInput, onFocusRung }: Prop
             </li>
           );
         })}
-        {recent.length === 0 && <li className="field-h">{L('Belum ada kejadian.', 'Nothing has happened yet.')}</li>}
+        {recent.length === 0 && <li className="field-h empty">{L('Belum ada kejadian. Tekan tombol input atau putar skenario.', 'Nothing has happened yet. Press an input or play the scenario.')}</li>}
       </ol>
     </div>
   );
