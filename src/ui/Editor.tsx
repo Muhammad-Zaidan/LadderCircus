@@ -14,6 +14,7 @@ import {
 } from './ops';
 import { PromptBox, aiText } from './AiPanel';
 import { Scene } from '../viz/Scene';
+import { Commission } from '../vc/Commission';
 import { Story } from '../viz/Story';
 import { Timing } from '../viz/Timing';
 import { SimPanel } from './SimPanel';
@@ -80,7 +81,7 @@ export function Editor({ lang, hist, brand, onBrand, onHome, onLang }: Props) {
   const [tab, setTab] = useState<Tab>('props');
   const [mview, setMview] = useState<MobileView>('ladder');
   const [aiOpen, setAiOpen] = useState(false);
-  const [vizTab, setVizTab] = useState<'machine' | 'timing' | 'story'>('machine');
+  const [vizTab, setVizTab] = useState<'machine' | 'timing' | 'story' | 'vc'>('machine');
   const [vizOpen, setVizOpen] = useState(true);
   const [storyRung, setStoryRung] = useState<string | null>(null);
   const [zoom, setZoom] = useState(() => (typeof window !== 'undefined' && window.innerWidth < 600 ? 0.7 : 1));
@@ -263,9 +264,9 @@ export function Editor({ lang, hist, brand, onBrand, onHome, onLang }: Props) {
       {mode === 'sim' && (
         <section className="viz" aria-label={L('viz')} onClick={(e) => e.stopPropagation()}>
           <div className="viz-tabs" role="tablist">
-            {(['machine', 'timing', 'story'] as const).map((v) => (
+            {(['machine', 'timing', 'story', 'vc'] as const).map((v) => (
               <button key={v} type="button" role="tab" aria-selected={vizTab === v && vizOpen} className={vizTab === v && vizOpen ? 'on' : ''} onClick={() => { setVizTab(v); setVizOpen(true); }}>
-                {L(v === 'machine' ? 'vizMachine' : v === 'timing' ? 'vizTiming' : 'vizStory')}
+                {L(v === 'machine' ? 'vizMachine' : v === 'timing' ? 'vizTiming' : v === 'story' ? 'vizStory' : 'vizVc')}
               </button>
             ))}
             <button type="button" className="ghost sm viz-toggle" aria-expanded={vizOpen} onClick={() => setVizOpen((o) => !o)}>{vizOpen ? L('hide') : L('show')}</button>
@@ -274,8 +275,14 @@ export function Editor({ lang, hist, brand, onBrand, onHome, onLang }: Props) {
             <div className="viz-body" role="tabpanel">
               {vizTab === 'machine' && (
                 <>
-                  <Scene lang={lang} project={project} sim={sim.state} plantState={sim.plantState} />
+                  <Scene lang={lang} project={project} sim={sim.state} plantState={sim.plantState} coupling={sim.coupling} />
                   {sim.plant && <p className="field-h">{L('plantNote')}</p>}
+                </>
+              )}
+              {vizTab === 'vc' && (
+                <>
+                  {sim.coupling && <Scene lang={lang} project={project} sim={sim.state} plantState={sim.plantState} coupling={sim.coupling} />}
+                  <Commission lang={lang} project={project} coupling={sim.coupling} update={update} faults={sim.faults} onFaults={sim.setFaults} />
                 </>
               )}
               {vizTab === 'timing' && <Timing lang={lang} project={project} history={sim.history} now={sim.state.time} />}

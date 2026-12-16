@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import type { Lang } from '../i18n';
 import { readBit, type SimState } from '../core/simulator';
 import type { Project, Tag } from '../core/types';
+import type { Coupling } from '../vc/couple';
 
 /* Animated machine scenes. Everything is driven by the simulator state (and the plant state when the
    template has one), so what moves on screen is exactly what the ladder commands. */
@@ -412,6 +413,53 @@ const elevator: SceneFn = (c) => {
   );
 };
 
+/** Sump: water flows in all the time, the drain pump empties it. */
+const sumpScene: SceneFn = (c) => {
+  const lvl = c.plant?.level ?? 0;
+  const pump = c.bit('DRAIN_PUMP');
+  return (
+    <>
+      <path d="M 120 30 H 300 V 44" className="pipe flow" />
+      <text x={110} y={34} className="sl right">{c.L('air masuk', 'inflow')}</text>
+      <Tank x={250} y={40} w={150} h={190} level={lvl} label={`${Math.round(lvl * 100)} %`}>
+        <line x1={250} y1={40 + 190 * 0.15} x2={410} y2={40 + 190 * 0.15} className="mark" /><Lamp x={430} y={40 + 190 * 0.15} on={c.bit('LS_HIGH')} r={8} label="LS_HIGH" />
+        <line x1={250} y1={40 + 190 * 0.75} x2={410} y2={40 + 190 * 0.75} className="mark" /><Lamp x={430} y={40 + 190 * 0.75} on={c.bit('LS_LOW')} r={8} label="LS_LOW" />
+      </Tank>
+      <path d="M 400 215 H 500" className={`pipe ${pump ? 'flow' : ''}`} />
+      <Motor x={540} y={200} run={pump} label={c.L('Pompa kuras', 'Drain pump')} t={c.t} />
+    </>
+  );
+};
+
+/** Sliding gate seen from above: the road runs top to bottom, the gate slides to the right. */
+const gateScene: SceneFn = (c) => {
+  const pos = c.plant?.pos ?? 0, car = c.plant?.car ?? -1;
+  const open = c.bit('M_OPEN'), close = c.bit('M_CLOSE');
+  const gx = 200 + pos * 230;
+  const cy = 6 + Math.max(0, car) * 210;
+  return (
+    <>
+      <rect x={200} y={0} width={240} height={H} className="road" />
+      <rect x={150} y={132} width={50} height={10} className="table" />
+      <rect x={440} y={132} width={150} height={10} className="table" />
+      {car >= 0 && car < 2 && <rect x={270} y={cy} width={100} height={62} rx={10} className="car" />}
+      <line x1={200} y1={165} x2={440} y2={165} className={`beam ${c.bit('PHOTO') ? 'on' : ''}`} />
+      <rect x={186} y={158} width={14} height={14} rx={2} className="eye" />
+      <rect x={gx} y={128} width={240} height={18} rx={3} className={`motor-body ${open || close ? 'on' : ''}`} />
+      <text x={gx + 120} y={141} className="sl">{open ? '→' : close ? '←' : ''}</text>
+      <g transform="translate(110 22)">
+        <Lamp x={0} y={0} on={c.bit('LS_CLOSED')} color="sel" r={8} label="LS_CLOSED" />
+        <Lamp x={0} y={52} on={c.bit('LS_OPEN')} color="sel" r={8} label="LS_OPEN" />
+      </g>
+      <g transform="translate(530 200)">
+        <text x={0} y={0} className="big">{c.plant?.cars ?? 0}</text>
+        <text x={0} y={22} className="sl">{c.L('mobil lewat', 'cars through')}</text>
+      </g>
+      <text x={110} y={200} className={`sl ${c.bit('PHOTO') ? 'stop' : ''}`}>{c.bit('PHOTO') ? c.L('Terhalang!', 'Blocked!') : 'PHOTO'}</text>
+    </>
+  );
+};
+
 /** Fallback for user-made and AI programs: every output as a device, chosen from its name. */
 const generic: SceneFn = (c) => {
   const outs = c.tags.filter((t) => t.kind === 'output');
@@ -435,11 +483,14 @@ const generic: SceneFn = (c) => {
 const SCENES: Record<string, SceneFn> = {
   dol: motorScene, jog: motorScene, 'star-delta': starDelta, 'fwd-rev': fwdRev, sequential,
   'conveyor-count': conveyor, 'tank-level': tankLevel, 'analog-level': analogLevel, temperature, mixing, filling,
-  traffic, parking, 'stair-light': stair, alarm, 'pick-place': pickPlace, elevator,
+  traffic, parking, 'stair-light': stair, alarm, 'pick-place': pickPlace, elevator, sump: sumpScene, gate: gateScene,
 };
 
-export function Scene({ lang, project, sim, plantState }: { lang: Lang; project: Project; sim: SimState; plantState: unknown }) {
-  const byName = new Map(project.tags.map((t) => [t.name, t]));
+export function Scene({ lang, project, sim, plantState, coupling }: { lang: Lang; project: Project; sim: SimState; plantState: unknown; coupling?: Coupling | null }) {
+  const names = new Map(project.tags.map((t) => [t.name, t]));
+  const ids = new Map(project.tags.map((t) => [t.id, t]));
+  // a coupled plant names its signals; the program may call them anything, so look through the wiring first
+  const byName = { get: (n: string) => (coupling?.bind[n] ? ids.get(coupling.bind[n]) : undefined) ?? names.get(n) };
   const presets = new Map<string, number>();
   for (const r of project.rungs) for (const o of r.outputs) {
     if (o.kind === 'timer') presets.set(o.tag, o.presetMs);
@@ -456,7 +507,8 @@ export function Scene({ lang, project, sim, plantState }: { lang: Lang; project:
     tags: project.tags,
   };
   // a template scene only if its tags are still there (the user may have renamed things)
-  const fn = project.templateId && SCENES[project.templateId] && hasNames(project, project.templateId) ? SCENES[project.templateId] : generic;
+  const fn = coupling && plantState ? SCENES[coupling.spec.id] ?? generic
+    : project.templateId && SCENES[project.templateId] && hasNames(project, project.templateId) ? SCENES[project.templateId] : generic;
   return <Frame label={project.name}><Defs />{fn(c)}</Frame>;
 }
 

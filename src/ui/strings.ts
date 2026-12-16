@@ -140,6 +140,7 @@ const S = {
   vizMachine: { id: 'Mesin', en: 'Machine' },
   vizTiming: { id: 'Timing', en: 'Timing' },
   vizStory: { id: 'Cerita', en: 'Story' },
+  vizVc: { id: 'Uji pabrik', en: 'Commissioning' },
   hide: { id: 'Sembunyikan', en: 'Hide' },
   show: { id: 'Tampilkan', en: 'Show' },
   plantNote: { id: 'Sensor bertanda "otomatis" digerakkan oleh model mesin, jadi cukup tekan tombol operator dan lihat prosesnya berjalan.', en: 'Sensors marked "automatic" are driven by the machine model: just press the operator buttons and watch the process run.' },

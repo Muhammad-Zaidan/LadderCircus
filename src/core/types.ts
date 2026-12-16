@@ -115,6 +115,9 @@ export interface Project {
   tags: Tag[];
   rungs: Rung[];
   templateId?: string;
+  /** Plant model coupled for virtual commissioning: plant id ('none' = off), signal → tag id, inverted (NC) sensors,
+   *  engineering value at full scale of analog tags. */
+  plant?: { id: string; bind: Record<string, string>; invert?: string[]; range?: Record<string, number> };
   /** Set when the program came from the AI, with the validator's warnings; cleared when the user dismisses the notice. */
   ai?: { warnings: string[]; source?: 'ai' | 'import' };
 }

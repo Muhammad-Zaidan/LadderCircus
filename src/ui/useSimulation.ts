@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { initialState, readBit, scan, type SimState } from '../core/simulator';
 import type { Project } from '../core/types';
-import { plantFor, plantIO, sensorOverrides, type Plant } from '../viz/plants';
+import type { Plant } from '../viz/plants';
+import { activeCoupling, couplingIO, couplingSensors, drivenTags, type Coupling } from '../vc/couple';
+import type { Fault } from '../vc/types';
 
 const SCAN_MS = 10;
 const SAMPLE_MS = 50;
@@ -12,7 +14,11 @@ export interface SimEvent { t: number; kind: 'input' | 'rung-on' | 'rung-off'; i
 
 /** Runs the scan loop on animation frames while `active`, with an optional plant model closing the loop. */
 export function useSimulation(project: Project, active: boolean, opts: { withPlant?: boolean } = {}) {
-  const plant: Plant<any> | null = useMemo(() => (opts.withPlant === false ? null : plantFor(project)), [project, opts.withPlant]);
+  const coupling: Coupling | null = useMemo(() => (opts.withPlant === false ? null : activeCoupling(project)), [project, opts.withPlant]);
+  const plant: Plant<any> | null = coupling?.spec.plant ?? null;
+  const [faults, setFaultList] = useState<Fault[]>([]);
+  const faultsRef = useRef<Fault[]>([]);
+  const couplingRef = useRef(coupling);
   const [state, setState] = useState<SimState>(() => scan(project, initialState(project), 0));
   const [plantState, setPlantState] = useState<unknown>(() => plant?.init() ?? null);
   const [paused, setPaused] = useState(false);
@@ -31,9 +37,9 @@ export function useSimulation(project: Project, active: boolean, opts: { withPla
   const apply = (st: SimState): SimState => {
     let bits = { ...st.bits, ...inputs.current };
     let words = { ...st.words, ...analog.current };
-    const pl = plantObj.current;
-    if (pl && plantRef.current) {
-      const o = sensorOverrides(projRef.current, pl, plantRef.current);
+    const c = couplingRef.current;
+    if (c && plantRef.current) {
+      const o = couplingSensors(projRef.current, { ...c, faults: faultsRef.current }, plantRef.current);
       bits = { ...bits, ...o.bits };
       words = { ...words, ...o.words };
     }
@@ -72,9 +78,10 @@ export function useSimulation(project: Project, active: boolean, opts: { withPla
   // Restart when the program structure changes so stale state never lingers.
   useEffect(() => {
     projRef.current = project;
+    couplingRef.current = coupling;
     plantObj.current = plant;
     restart();
-  }, [project, plant, restart]);
+  }, [project, coupling, plant, restart]);
 
   useEffect(() => {
     if (!active || paused) return;
@@ -87,8 +94,8 @@ export function useSimulation(project: Project, active: boolean, opts: { withPla
       let s = ref.current;
       let n = 0;
       while (carry >= SCAN_MS && n < 2000) {
-        const pl = plantObj.current;
-        if (pl) plantRef.current = pl.step(plantRef.current as never, SCAN_MS / 1000, plantIO(projRef.current, s));
+        const pl = plantObj.current, c = couplingRef.current;
+        if (pl && c) plantRef.current = pl.step(plantRef.current as never, SCAN_MS / 1000, couplingIO({ ...c, faults: faultsRef.current }, s));
         const next = scan(projRef.current, apply(s), SCAN_MS);
         record(s, next);
         s = next;
@@ -127,14 +134,18 @@ export function useSimulation(project: Project, active: boolean, opts: { withPla
     restart();
   }, [restart]);
 
-  const driven = useMemo(() => {
-    const names = new Set(plant?.drives ?? []);
-    return new Set(project.tags.filter((t) => names.has(t.name)).map((t) => t.id));
-  }, [plant, project.tags]);
+  /** Inject faults on the plant wiring while the simulation runs (stuck sensors, dead actuators). */
+  const setFaults = useCallback((f: Fault[]) => {
+    faultsRef.current = f;
+    setFaultList(f);
+    kick();
+  }, []);
+
+  const driven = useMemo(() => drivenTags(coupling), [coupling]);
 
   return {
     state, setInput, setWord, reset, paused, setPaused, speed, setSpeed,
-    plant, plantState, driven,
+    plant, plantState, driven, coupling, faults, setFaults,
     history: history.current, events: events.current,
   };
 }
